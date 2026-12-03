@@ -16,8 +16,8 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-/** Minimal client for the Anthropic Messages API. */
-class ClaudeClient(
+/** Minimal client for the OpenRouter chat completions API (OpenAI-compatible). */
+class OpenRouterClient(
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
@@ -28,20 +28,21 @@ class ClaudeClient(
 
     override suspend fun ask(transcript: String, settings: AssistantSettings): String {
         if (settings.apiKey.isBlank()) {
-            throw AssistantException("No API key is set. Open the app and enter your Anthropic key.")
+            throw AssistantException("No API key is set. Open the app and enter your OpenRouter key.")
         }
         val payload = JSONObject()
-            .put("model", settings.model.id)
+            .put("model", settings.effectiveModel)
             .put("max_tokens", MAX_TOKENS)
-            .put("system", systemPrompt(settings.codingMode))
             .put(
                 "messages",
-                JSONArray().put(JSONObject().put("role", "user").put("content", transcript)),
+                JSONArray()
+                    .put(JSONObject().put("role", "system").put("content", systemPrompt(settings.codingMode)))
+                    .put(JSONObject().put("role", "user").put("content", transcript)),
             )
         val request = Request.Builder()
             .url(endpoint)
-            .header("x-api-key", settings.apiKey)
-            .header("anthropic-version", API_VERSION)
+            .header("Authorization", "Bearer ${settings.apiKey}")
+            .header("X-Title", "Voice Claude")
             .header("content-type", "application/json")
             .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
@@ -52,7 +53,7 @@ class ClaudeClient(
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
                     if (cont.isActive) {
-                        cont.resumeWithException(AssistantException("Could not reach Claude. Check your connection."))
+                        cont.resumeWithException(AssistantException("Could not reach OpenRouter. Check your connection."))
                     }
                 }
 
@@ -72,22 +73,24 @@ class ClaudeClient(
         val raw = try {
             response.body?.string().orEmpty()
         } catch (e: IOException) {
-            return Result.failure(AssistantException("Connection to Claude was interrupted."))
+            return Result.failure(AssistantException("Connection to OpenRouter was interrupted."))
         }
         if (!response.isSuccessful) {
             return Result.failure(AssistantException(describeHttpError(response.code, raw)))
         }
         return try {
-            val content = JSONObject(raw).getJSONArray("content")
-            val text = buildString {
-                for (i in 0 until content.length()) {
-                    val block = content.getJSONObject(i)
-                    if (block.optString("type") == "text") append(block.optString("text"))
-                }
+            val root = JSONObject(raw)
+            val choices = root.optJSONArray("choices")
+            if (choices == null || choices.length() == 0) {
+                // OpenRouter can report upstream failures with HTTP 200 and an "error" object.
+                val detail = root.optJSONObject("error")?.optString("message").orEmpty()
+                val message = if (detail.isNotBlank()) "OpenRouter error: ${detail.take(120)}" else "The model returned no answer."
+                return Result.failure(AssistantException(message))
             }
-            Result.success(text)
+            val content = choices.getJSONObject(0).optJSONObject("message")?.opt("content")
+            Result.success(if (content is String) content else "")
         } catch (e: JSONException) {
-            Result.failure(AssistantException("Claude sent a reply I could not read."))
+            Result.failure(AssistantException("OpenRouter sent a reply I could not read."))
         }
     }
 
@@ -98,17 +101,19 @@ class ClaudeClient(
             ""
         }
         return when (code) {
-            401, 403 -> "Claude rejected the API key."
-            404 -> "Claude model not found. Pick another model."
-            429 -> "Claude is rate limiting requests. Try again shortly."
-            500, 502, 503, 504, 529 -> "Claude is overloaded right now. Try again."
-            else -> if (detail.isNotBlank()) "Claude error $code: ${detail.take(120)}" else "Claude error $code."
+            401 -> "OpenRouter rejected the API key."
+            402 -> "Your OpenRouter credits have run out."
+            403 -> "That request was blocked by OpenRouter moderation or key limits."
+            404 -> "That model was not found on OpenRouter. Check the model name."
+            408 -> "OpenRouter timed out. Try again."
+            429 -> "OpenRouter is rate limiting requests. Try again shortly."
+            502, 503 -> "The model provider is unavailable right now. Try again."
+            else -> if (detail.isNotBlank()) "OpenRouter error $code: ${detail.take(120)}" else "OpenRouter error $code."
         }
     }
 
     companion object {
-        const val ENDPOINT = "https://api.anthropic.com/v1/messages"
-        const val API_VERSION = "2023-06-01"
+        const val ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
         private const val MAX_TOKENS = 1024
 
         private const val BASE_PROMPT =

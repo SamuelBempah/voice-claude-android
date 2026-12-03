@@ -10,7 +10,7 @@ import kotlinx.coroutines.launch
  * service's main thread).
  *
  *  - State A (listening): final utterances are appended to a rolling 30-second buffer.
- *  - State B (trigger heard, no queue): the buffer is sent to Claude, the reply is split on `|||`
+ *  - State B (trigger heard, no queue): the buffer is sent to the model, the reply is split on `|||`
  *    into a FIFO queue and the first chunk is spoken.
  *  - State C (queue active): buffering is paused; the trigger or "next" speaks the next chunk.
  *    When the queue empties the engine is back in state A.
@@ -63,7 +63,7 @@ class AssistantEngine(
             return
         }
         if (busy) {
-            board.log("Ignored while waiting for Claude: \"$text\"")
+            board.log("Ignored while waiting for the answer: \"$text\"")
             return
         }
         if (queue.isNotEmpty()) {
@@ -133,12 +133,12 @@ class AssistantEngine(
             result.onSuccess { reply ->
                 val chunks = splitChunks(reply)
                 if (chunks.isEmpty()) {
-                    board.log("Claude returned an empty answer.")
-                    speaker.speak("Claude returned an empty answer.")
+                    board.log("The model returned an empty answer.")
+                    speaker.speak("The model returned an empty answer.")
                 } else {
                     queue.clear()
                     queue.addAll(chunks)
-                    board.log("Claude answered with ${chunks.size} chunk(s).")
+                    board.log("Answer received: ${chunks.size} chunk(s).")
                     advance()
                 }
             }.onFailure { error ->
@@ -173,7 +173,7 @@ class AssistantEngine(
 
     private fun publish() {
         val phase = when {
-            busy -> "Asking Claude…"
+            busy -> "Asking the model…"
             queue.isNotEmpty() -> "Reading answer, ${queue.size} chunk(s) left"
             else -> "Listening"
         }

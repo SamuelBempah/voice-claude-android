@@ -26,7 +26,7 @@ class AssistantEngineTest {
         }
     }
 
-    private val settings = AssistantSettings("key", DEFAULT_TRIGGER, ClaudeModel.HAIKU, 1f, false)
+    private val settings = AssistantSettings("key", DEFAULT_TRIGGER, DEFAULT_MODEL, 1f, false)
     private lateinit var backend: FakeBackend
     private lateinit var speaker: FakeSpeaker
     private lateinit var board: StatusBoard
@@ -135,7 +135,7 @@ class AssistantEngineTest {
     }
 
     @Test
-    fun emptyBufferDoesNotCallClaude() {
+    fun emptyBufferDoesNotCallBackend() {
         engine.onFinalUtterance("go ahead")
         engine.onButton()
         assertTrue(backend.requests.isEmpty())
@@ -143,10 +143,10 @@ class AssistantEngineTest {
 
     @Test
     fun failureIsSpokenAndLeavesNoQueue() {
-        backend.failure = AssistantException("Claude rejected the API key.")
+        backend.failure = AssistantException("OpenRouter rejected the API key.")
         engine.onFinalUtterance("question")
         engine.onFinalUtterance("go ahead")
-        assertEquals(listOf("Claude rejected the API key."), speaker.spoken)
+        assertEquals(listOf("OpenRouter rejected the API key."), speaker.spoken)
         assertTrue(board.state.value.queue.isEmpty())
     }
 

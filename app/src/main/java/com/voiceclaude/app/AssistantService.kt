@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Foreground service (microphone type) that keeps listening while the screen is off and wires
- * together speech recognition, the state machine, Claude, text-to-speech, Bluetooth routing and
+ * together speech recognition, the state machine, the model, text-to-speech, Bluetooth routing and
  * earbud button capture.
  */
 class AssistantService : Service() {
@@ -141,7 +141,7 @@ class AssistantService : Service() {
 
         val assistant = AssistantEngine(
             scope = serviceScope,
-            backend = ClaudeClient(),
+            backend = OpenRouterClient(),
             speaker = speaker,
             settings = { store.load() },
             board = board,

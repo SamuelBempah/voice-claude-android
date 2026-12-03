@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -33,9 +34,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -86,6 +88,7 @@ private fun isBatteryUnrestricted(context: Context): Boolean =
     (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
         .isIgnoringBatteryOptimizations(context.packageName)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainScreen() {
     val context = LocalContext.current
@@ -133,7 +136,7 @@ private fun MainScreen() {
                 apiKey = it
                 store.saveApiKey(it)
             },
-            label = { Text("Anthropic API key") },
+            label = { Text("OpenRouter API key") },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -154,19 +157,30 @@ private fun MainScreen() {
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Text("Model", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            ClaudeModel.values().forEach { option ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(
-                        selected = model == option,
-                        onClick = {
-                            model = option
-                            store.saveModel(option)
-                        },
-                    )
-                    Text(option.label)
-                }
+        OutlinedTextField(
+            value = model,
+            onValueChange = {
+                model = it
+                store.saveModel(it.trim())
+            },
+            label = { Text("OpenRouter model ID") },
+            supportingText = { Text("Blank uses $DEFAULT_MODEL. Any ID from openrouter.ai/models works.") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            MODEL_PRESETS.forEach { (label, id) ->
+                FilterChip(
+                    selected = model.trim() == id,
+                    onClick = {
+                        model = id
+                        store.saveModel(id)
+                    },
+                    label = { Text(label) },
+                )
             }
         }
 
@@ -198,7 +212,7 @@ private fun MainScreen() {
                 if (board.running) {
                     AssistantService.stop(context)
                 } else if (apiKey.isBlank()) {
-                    message = "Enter your Anthropic API key first."
+                    message = "Enter your OpenRouter API key first."
                 } else {
                     message = null
                     val missing = requiredPermissions().filterNot { isGranted(context, it) }

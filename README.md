@@ -1,6 +1,6 @@
 # Voice Claude
 
-A hands-free, background voice assistant for Android that talks to the Anthropic Messages API.
+A hands-free, background voice assistant for Android that sends what you say to a model on [OpenRouter](https://openrouter.ai) (pay-as-you-go credits, no Anthropic API key needed).
 It keeps listening with the screen off, speaks short answer chunks through your Bluetooth earbuds,
 and lets you advance by voice or with a silent earbud tap.
 
@@ -14,7 +14,7 @@ and lets you advance by voice or with a silent earbud tap.
 
 ## First run
 
-1. Enter your Anthropic API key (stored with `EncryptedSharedPreferences`).
+1. Create a key at openrouter.ai/keys and enter it in the app (stored with `EncryptedSharedPreferences`). Your OpenRouter credits pay for usage.
 2. Tap **Start background service** and grant microphone, notification and Bluetooth permissions.
 3. Tap **Request unrestricted battery optimization** and allow it, so Android does not stop the
    service while the phone is locked. Some phones also need *Battery -> Unrestricted* in system
@@ -27,12 +27,12 @@ and lets you advance by voice or with a silent earbud tap.
 | State | Behaviour |
 |---|---|
 | A. Listening | Final speech results are appended to a rolling 30-second buffer. |
-| B. Trigger | Saying the trigger phrase (default `go ahead`) or tapping the earbud sends the buffer to Claude. The reply is split on `\|\|\|` into a queue and chunk 1 is spoken. |
+| B. Trigger | Saying the trigger phrase (default `go ahead`) or tapping the earbud sends the buffer to the model. The reply is split on `\|\|\|` into a queue and chunk 1 is spoken. |
 | C. Advancing | Buffering pauses. The trigger phrase, `next`, or an earbud tap speaks the next chunk. When the queue is empty you are back in A. |
 | Reset | A short utterance (3 words or fewer) containing `clear` or `reset` wipes buffer and queue. Longer sentences containing those words are ignored on purpose. |
 
-Models: Haiku 4.5 (`claude-haiku-4-5-20251001`, fast) or Sonnet 4 (`claude-sonnet-4-20250514`).
-**Coding Mode** asks Claude to spell symbols as words (`{` becomes "open curly brace").
+Model: type any OpenRouter model ID (default `openai/gpt-4o-mini`; presets for a few cheap, fast models).
+Small fast models suit meetings; use a stronger one for hard coding questions. **Coding Mode** asks the model to spell symbols as words (`{` becomes "open curly brace").
 
 ## Notes and limitations
 
@@ -42,8 +42,8 @@ Models: Haiku 4.5 (`claude-haiku-4-5-20251001`, fast) or Sonnet 4 (`claude-sonne
   interrupt a chunk by voice. Tap the earbud to skip ahead.
 - Some devices play a short beep each time the recognizer restarts. This is a system sound that
   apps cannot reliably disable.
-- Each query is independent; Claude does not see earlier questions.
-- Voice transcripts and your API key are sent only to `api.anthropic.com`.
+- Each query is independent; the model does not see earlier questions.
+- Voice transcripts and your API key are sent only to `openrouter.ai`, which forwards the text to the model provider you choose.
 
 ## Build locally
 

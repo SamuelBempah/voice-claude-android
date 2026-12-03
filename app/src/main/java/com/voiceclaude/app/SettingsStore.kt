@@ -12,14 +12,14 @@ class SettingsStore private constructor(context: Context) {
     fun load(): AssistantSettings = AssistantSettings(
         apiKey = prefs.getString(KEY_API, "").orEmpty(),
         trigger = prefs.getString(KEY_TRIGGER, DEFAULT_TRIGGER).orEmpty(),
-        model = ClaudeModel.fromName(prefs.getString(KEY_MODEL, null)),
+        model = prefs.getString(KEY_MODEL, DEFAULT_MODEL).orEmpty(),
         speechRate = prefs.getFloat(KEY_RATE, 1.0f).coerceIn(MIN_RATE, MAX_RATE),
         codingMode = prefs.getBoolean(KEY_CODING, false),
     )
 
     fun saveApiKey(value: String) = prefs.edit().putString(KEY_API, value.trim()).apply()
     fun saveTrigger(value: String) = prefs.edit().putString(KEY_TRIGGER, value).apply()
-    fun saveModel(value: ClaudeModel) = prefs.edit().putString(KEY_MODEL, value.name).apply()
+    fun saveModel(value: String) = prefs.edit().putString(KEY_MODEL, value).apply()
     fun saveSpeechRate(value: Float) = prefs.edit().putFloat(KEY_RATE, value.coerceIn(MIN_RATE, MAX_RATE)).apply()
     fun saveCodingMode(value: Boolean) = prefs.edit().putBoolean(KEY_CODING, value).apply()
 
@@ -28,9 +28,9 @@ class SettingsStore private constructor(context: Context) {
         const val MAX_RATE = 1.5f
 
         private const val FILE = "voice_claude_secure_settings"
-        private const val KEY_API = "api_key"
+        private const val KEY_API = "openrouter_api_key"
         private const val KEY_TRIGGER = "trigger"
-        private const val KEY_MODEL = "model"
+        private const val KEY_MODEL = "openrouter_model"
         private const val KEY_RATE = "speech_rate"
         private const val KEY_CODING = "coding_mode"
 
