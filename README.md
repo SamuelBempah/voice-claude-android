@@ -22,6 +22,20 @@ and lets you advance by voice or with a silent earbud tap.
 4. Connect your earbuds first for Bluetooth routing; if they connect later the route is applied
    automatically.
 
+## Speech recognition (hears whispers)
+
+Android's built-in recogniser ignores quiet speech, so the default engine is **OpenRouter
+transcription**: the app records the microphone itself, detects speech relative to the room's
+noise level (a whisper only has to be louder than the background), boosts quiet audio, and sends
+each utterance to a speech model through OpenRouter's `/audio/transcriptions` endpoint. The
+default model is `openai/whisper-large-v3`; any transcription model ID from openrouter.ai/models
+can be typed in. Set the spoken language (default `en`) for the best accuracy on whispers.
+
+- Costs a little OpenRouter credit per second of speech; only detected speech is uploaded.
+- Adds about 1 to 2 seconds between you speaking and the app reacting, plus network time.
+- Choose **Phone built-in** in the app for a free engine with no uploads, at lower accuracy.
+- Speech-model quirks such as "Thank you." on near-silence are filtered out.
+
 ## How it works
 
 | State | Behaviour |
@@ -36,14 +50,12 @@ Small fast models suit meetings; use a stronger one for hard coding questions. *
 
 ## Notes and limitations
 
-- Speech recognition uses Android's `SpeechRecognizer` (normally Google's service). Many devices
-  need internet for it; an offline language pack may allow offline use.
-- Recognition is paused while the phone is speaking so it does not hear itself, so you cannot
+- The optional phone engine uses Android's `SpeechRecognizer` (normally Google's service).
+- Listening is paused while the phone is speaking so it does not hear itself, so you cannot
   interrupt a chunk by voice. Tap the earbud to skip ahead.
-- Some devices play a short beep each time the recognizer restarts. This is a system sound that
-  apps cannot reliably disable.
+- With the phone engine, some devices beep each time the recognizer restarts. The OpenRouter engine does not.
 - Each query is independent; the model does not see earlier questions.
-- Voice transcripts and your API key are sent only to `openrouter.ai`, which forwards the text to the model provider you choose.
+- Recorded speech (OpenRouter engine), transcripts and your API key are sent only to `openrouter.ai`, which forwards the text to the model provider you choose.
 
 ## Build locally
 

@@ -38,6 +38,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -100,6 +101,9 @@ private fun MainScreen() {
     var model by remember { mutableStateOf(initial.model) }
     var rate by remember { mutableFloatStateOf(initial.speechRate) }
     var coding by remember { mutableStateOf(initial.codingMode) }
+    var engine by remember { mutableStateOf(initial.speechEngine) }
+    var sttModel by remember { mutableStateOf(initial.transcriptionModel) }
+    var language by remember { mutableStateOf(initial.language) }
     var message by remember { mutableStateOf<String?>(null) }
     var batteryUnrestricted by remember { mutableStateOf(isBatteryUnrestricted(context)) }
 
@@ -183,6 +187,49 @@ private fun MainScreen() {
                 )
             }
         }
+
+        Text("Speech recognition", style = MaterialTheme.typography.titleSmall)
+        EngineOption(
+            selected = engine == SpeechEngine.CLOUD,
+            title = "OpenRouter transcription (recommended)",
+            detail = "Hears whispers and quiet speech. Uses a little of your OpenRouter credit.",
+        ) {
+            engine = SpeechEngine.CLOUD
+            store.saveSpeechEngine(SpeechEngine.CLOUD)
+        }
+        EngineOption(
+            selected = engine == SpeechEngine.PHONE,
+            title = "Phone built-in",
+            detail = "Free, but ignores whispers and is less accurate.",
+        ) {
+            engine = SpeechEngine.PHONE
+            store.saveSpeechEngine(SpeechEngine.PHONE)
+        }
+        if (engine == SpeechEngine.CLOUD) {
+            OutlinedTextField(
+                value = sttModel,
+                onValueChange = {
+                    sttModel = it
+                    store.saveTranscriptionModel(it.trim())
+                },
+                label = { Text("Transcription model ID") },
+                supportingText = { Text("Blank uses $DEFAULT_TRANSCRIPTION_MODEL.") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = language,
+                onValueChange = {
+                    language = it
+                    store.saveLanguage(it.trim())
+                },
+                label = { Text("Spoken language code") },
+                supportingText = { Text("For example en, es, fr. Blank lets the model guess, which is less reliable for whispers.") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Text("Changes to the speech engine apply the next time you start the service.", style = MaterialTheme.typography.bodySmall)
 
         Text("Speech rate: ${"%.1f".format(rate)}x", style = MaterialTheme.typography.titleSmall)
         Slider(
@@ -308,6 +355,17 @@ private fun LogPanel(lines: List<String>) {
     ) {
         items(lines) { line ->
             Text(line, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun EngineOption(selected: Boolean, title: String, detail: String, onSelect: () -> Unit) {
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RadioButton(selected = selected, onClick = onSelect)
+        Column(modifier = Modifier.padding(top = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(detail, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

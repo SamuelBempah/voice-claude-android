@@ -39,7 +39,7 @@ class AssistantService : Service() {
     private val board = StatusBoard.shared
     private var scope: CoroutineScope? = null
     private var engine: AssistantEngine? = null
-    private var speech: SpeechLoop? = null
+    private var speech: Recognizer? = null
     private var tts: TtsSpeaker? = null
     private var router: BluetoothRouter? = null
     private var media: MediaButtonController? = null
@@ -148,24 +148,39 @@ class AssistantService : Service() {
         )
         engine = assistant
 
-        speech = SpeechLoop(
-            context = this,
-            handler = handler,
-            board = board,
-            listener = object : SpeechLoop.Listener {
-                override fun onPartial(text: String) {
-                    // A command at the end of the partial text was handled immediately; cut the
-                    // utterance so its final result is not processed a second time.
-                    if (assistant.onPartial(text)) speech?.restart()
-                }
-                override fun onFinal(text: String) = assistant.onFinalUtterance(text)
-                override fun onFatal(message: String) {
-                    board.log(message)
-                    speaker.speak(message)
-                    stopSelf()
-                }
-            },
-        )
+        val recognizerListener = object : RecognizerListener {
+            override fun onPartial(text: String) {
+                // A command at the end of the partial text was handled immediately; cut the
+                // utterance so its final result is not processed a second time.
+                if (assistant.onPartial(text)) speech?.restart()
+            }
+
+            override fun onFinal(text: String) = assistant.onFinalUtterance(text)
+
+            override fun onFatal(message: String) {
+                board.log(message)
+                speaker.speak(message)
+                stopSelf()
+            }
+
+            override fun onProblem(message: String) = speaker.speak(message)
+        }
+        val chosen = store.load().speechEngine
+        speech = if (chosen == SpeechEngine.CLOUD) {
+            board.log("Speech recognition: OpenRouter transcription (hears whispers).")
+            CloudSpeechLoop(
+                handler = handler,
+                board = board,
+                listener = recognizerListener,
+                scope = serviceScope,
+                transcriber = TranscriptionClient(),
+                settings = { store.load() },
+                useCommunicationSource = { audioRouter.routed },
+            )
+        } else {
+            board.log("Speech recognition: phone built-in (free, ignores quiet speech).")
+            SpeechLoop(context = this, handler = handler, board = board, listener = recognizerListener)
+        }
 
         media = MediaButtonController(this, handler) { assistant.onButton() }.also { it.start() }
 

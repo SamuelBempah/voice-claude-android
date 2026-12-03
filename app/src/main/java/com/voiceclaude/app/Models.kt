@@ -12,6 +12,21 @@ val MODEL_PRESETS: List<Pair<String, String>> = listOf(
 )
 
 const val DEFAULT_MODEL = "openai/gpt-4o-mini"
+const val DEFAULT_TRANSCRIPTION_MODEL = "openai/whisper-large-v3"
+const val DEFAULT_LANGUAGE = "en"
+
+/** Where speech is turned into text. */
+enum class SpeechEngine {
+    /** Audio is captured here and transcribed by a speech model on OpenRouter (hears whispers). */
+    CLOUD,
+
+    /** Android's built-in recogniser: free, but it ignores quiet speech. */
+    PHONE;
+
+    companion object {
+        fun fromName(name: String?): SpeechEngine = values().firstOrNull { it.name == name } ?: CLOUD
+    }
+}
 
 data class AssistantSettings(
     val apiKey: String,
@@ -19,12 +34,19 @@ data class AssistantSettings(
     val model: String,
     val speechRate: Float,
     val codingMode: Boolean,
+    val speechEngine: SpeechEngine = SpeechEngine.CLOUD,
+    val transcriptionModel: String = DEFAULT_TRANSCRIPTION_MODEL,
+    val language: String = DEFAULT_LANGUAGE,
 ) {
     /** The trigger phrase actually used: the custom one, or the default when the field is blank. */
     val effectiveTrigger: String get() = trigger.trim().ifEmpty { DEFAULT_TRIGGER }
 
     /** The OpenRouter model ID actually used: the typed one, or the default when blank. */
     val effectiveModel: String get() = model.trim().ifEmpty { DEFAULT_MODEL }
+
+    /** The OpenRouter speech-to-text model actually used. */
+    val effectiveTranscriptionModel: String
+        get() = transcriptionModel.trim().ifEmpty { DEFAULT_TRANSCRIPTION_MODEL }
 }
 
 /** Failure whose message is safe and short enough to be spoken to the user. */
@@ -33,6 +55,11 @@ class AssistantException(message: String) : Exception(message)
 /** Sends a transcript to a language model and returns the raw reply text. */
 interface ChatBackend {
     suspend fun ask(transcript: String, settings: AssistantSettings): String
+}
+
+/** Turns a WAV recording into text. */
+interface Transcriber {
+    suspend fun transcribe(wav: ByteArray, settings: AssistantSettings): String
 }
 
 /** Speaks text aloud (replacing anything currently being spoken). */

@@ -19,14 +19,8 @@ class SpeechLoop(
     private val context: Context,
     private val handler: Handler,
     private val board: StatusBoard,
-    private val listener: Listener,
-) {
-    interface Listener {
-        fun onPartial(text: String)
-        fun onFinal(text: String)
-        fun onFatal(message: String)
-    }
-
+    private val listener: RecognizerListener,
+) : Recognizer {
     private var recognizer: SpeechRecognizer? = null
     private var running = false
     private var paused = false
@@ -104,7 +98,7 @@ class SpeechLoop(
         }
     }
 
-    fun start() {
+    override fun start() {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             listener.onFatal("No speech recognition service is installed. Install or enable the Google app.")
             return
@@ -117,27 +111,27 @@ class SpeechLoop(
         scheduleStart(0)
     }
 
-    fun stop() {
+    override fun stop() {
         running = false
         handler.removeCallbacks(startRunnable)
         destroyRecognizer()
     }
 
     /** Stops listening (used while text-to-speech is playing so it does not hear itself). */
-    fun pause() {
+    override fun pause() {
         paused = true
         handler.removeCallbacks(startRunnable)
         recognizer?.cancel()
     }
 
-    fun resume() {
+    override fun resume() {
         if (!running) return
         paused = false
         scheduleStart(RESUME_DELAY_MS)
     }
 
     /** Re-creates the recognizer, e.g. after the audio route changed. */
-    fun restart() {
+    override fun restart() {
         if (!running) return
         handler.removeCallbacks(startRunnable)
         destroyRecognizer()
