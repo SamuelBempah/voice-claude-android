@@ -22,6 +22,7 @@ import android.view.KeyEvent
 class MediaButtonController(
     context: Context,
     private val handler: Handler,
+    private val debounceMs: Long = DEFAULT_DEBOUNCE_MS,
     private val onPress: () -> Unit,
 ) {
     private val session = MediaSession(context, "VoiceClaudeSession")
@@ -38,7 +39,7 @@ class MediaButtonController(
                     if (event.keyCode !in HANDLED_KEYS) return false
                     if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                         val now = SystemClock.uptimeMillis()
-                        if (now - lastPressAt >= DEBOUNCE_MS) {
+                        if (now - lastPressAt >= debounceMs) {
                             lastPressAt = now
                             onPress()
                         }
@@ -83,7 +84,7 @@ class MediaButtonController(
         }
 
     private companion object {
-        const val DEBOUNCE_MS = 400L
+        const val DEFAULT_DEBOUNCE_MS = 400L
         val HANDLED_KEYS = setOf(
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
             KeyEvent.KEYCODE_HEADSETHOOK,

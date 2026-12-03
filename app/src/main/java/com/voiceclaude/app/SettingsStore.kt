@@ -25,6 +25,18 @@ class SettingsStore private constructor(context: Context) {
     fun saveModel(value: String) = prefs.edit().putString(KEY_MODEL, value).apply()
     fun saveSpeechRate(value: Float) = prefs.edit().putFloat(KEY_RATE, value.coerceIn(MIN_RATE, MAX_RATE)).apply()
     fun saveCodingMode(value: Boolean) = prefs.edit().putBoolean(KEY_CODING, value).apply()
+    fun loadReader(): ReaderSettings = ReaderSettings(
+        repeats = prefs.getInt(KEY_READER_REPEATS, 3).coerceIn(1, ReaderSettings.MAX_REPEATS),
+        rate = prefs.getFloat(KEY_READER_RATE, 0.75f).coerceIn(ReaderSettings.MIN_RATE, ReaderSettings.MAX_RATE),
+        pauseSeconds = prefs.getInt(KEY_READER_PAUSE, 2).coerceIn(0, ReaderSettings.MAX_PAUSE_SECONDS),
+        aiPhrasing = prefs.getBoolean(KEY_READER_AI, true),
+    )
+
+    fun saveReaderRepeats(value: Int) = prefs.edit().putInt(KEY_READER_REPEATS, value).apply()
+    fun saveReaderRate(value: Float) = prefs.edit().putFloat(KEY_READER_RATE, value).apply()
+    fun saveReaderPause(value: Int) = prefs.edit().putInt(KEY_READER_PAUSE, value).apply()
+    fun saveReaderAi(value: Boolean) = prefs.edit().putBoolean(KEY_READER_AI, value).apply()
+
     fun saveSpeechEngine(value: SpeechEngine) = prefs.edit().putString(KEY_ENGINE, value.name).apply()
     fun saveTranscriptionModel(value: String) = prefs.edit().putString(KEY_STT_MODEL, value).apply()
     fun saveLanguage(value: String) = prefs.edit().putString(KEY_LANGUAGE, value).apply()
@@ -42,6 +54,10 @@ class SettingsStore private constructor(context: Context) {
         private const val KEY_ENGINE = "speech_engine"
         private const val KEY_STT_MODEL = "transcription_model"
         private const val KEY_LANGUAGE = "language"
+        private const val KEY_READER_REPEATS = "reader_repeats"
+        private const val KEY_READER_RATE = "reader_rate"
+        private const val KEY_READER_PAUSE = "reader_pause_seconds"
+        private const val KEY_READER_AI = "reader_ai_phrasing"
 
         @Volatile
         private var instance: SettingsStore? = null

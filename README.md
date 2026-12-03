@@ -1,6 +1,9 @@
 # Voice Claude
 
-A hands-free, background voice assistant for Android that sends what you say to a model on [OpenRouter](https://openrouter.ai) (pay-as-you-go credits, no Anthropic API key needed).
+Two tools in one Android app, both using your [OpenRouter](https://openrouter.ai) credits (pay-as-you-go, no Anthropic API key needed):
+
+- **Reader**: paste or type text and it reads it to you sentence by sentence, slowly, repeating each sentence up to three times, with a pause for you to type. An AI model rewrites tables, lists, numbers, URLs and symbols so they sound right.
+- **Assistant**: a hands-free background voice assistant that listens (even whispers), and speaks the AI's answer in short chunks.
 It keeps listening with the screen off, speaks short answer chunks through your Bluetooth earbuds,
 and lets you advance by voice or with a silent earbud tap.
 
@@ -22,7 +25,16 @@ and lets you advance by voice or with a silent earbud tap.
 4. Connect your earbuds first for Bluetooth routing; if they connect later the route is applied
    automatically.
 
-## Speech recognition (hears whispers)
+## Reader
+
+1. Enter your OpenRouter key, open the **Reader** tab, paste text and tap **Start reading**.
+2. Each sentence is spoken up to 3 times (choose 1, 2 or 3) at your reading speed (0.5x to 1.2x, default 0.75x), then it waits for the *typing pause* (0 to 8 s) before the next sentence.
+3. **AI phrasing** rewrites the text into short sentences without changing ordinary wording. Tables become "Table with 3 columns: Name, Age, City." then "Row 1: Name is Alice, Age is 30, ...". Lists become "Item 1: ...", headings "Heading: ...", and numbers, dates, URLs and code are made speakable. Turn on **Read punctuation and symbols aloud** to hear commas, brackets and underscores spelled out so you can type exactly what you hear.
+4. Long texts are prepared part by part, so reading starts after the first part. If the AI request fails, reading continues with a built-in splitter that also handles tables and bullet lists.
+5. Reading runs as a foreground service, so it continues with the screen off. **Earbuds:** one tap = pause or resume, two taps = next sentence, three taps = previous sentence. The notification and the app also have Pause, Next, Again, Prev and Stop buttons.
+6. **Read the last text again** replays the prepared sentences without calling the AI.
+
+## Speech recognition for the Assistant (hears whispers)
 
 Android's built-in recogniser ignores quiet speech, so the default engine is **OpenRouter
 transcription**: the app records the microphone itself, detects speech relative to the room's
@@ -36,7 +48,7 @@ can be typed in. Set the spoken language (default `en`) for the best accuracy on
 - Choose **Phone built-in** in the app for a free engine with no uploads, at lower accuracy.
 - Speech-model quirks such as "Thank you." on near-silence are filtered out.
 
-## How it works
+## How the Assistant works
 
 | State | Behaviour |
 |---|---|

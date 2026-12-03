@@ -19,7 +19,7 @@ import java.util.Locale
 class TtsSpeaker(
     context: Context,
     private val handler: Handler,
-    private val board: StatusBoard,
+    private val log: (String) -> Unit,
     private val rate: () -> Float,
     private val useCommunicationRoute: () -> Boolean,
     private val onSpeakingChanged: (Boolean) -> Unit,
@@ -31,7 +31,7 @@ class TtsSpeaker(
     private var utteranceCounter = 0
     private var currentUtterance: String? = null
     private val watchdog = Runnable {
-        board.log("Text-to-speech did not report finishing; resuming the microphone.")
+        log("Text-to-speech did not report finishing; resuming the microphone.")
         tts.stop()
         finishSpeaking()
     }
@@ -48,6 +48,12 @@ class TtsSpeaker(
         speakNow(text)
     }
 
+    override fun stop() {
+        pendingText = null
+        if (ready) tts.stop()
+        finishSpeaking()
+    }
+
     fun shutdown() {
         ready = false
         pendingText = null
@@ -59,7 +65,7 @@ class TtsSpeaker(
     private fun onInit(status: Int) {
         if (status != TextToSpeech.SUCCESS) {
             failed = true
-            board.log("Text-to-speech is unavailable on this device.")
+            log("Text-to-speech is unavailable on this device.")
             return
         }
         val result = tts.setLanguage(Locale.getDefault())
@@ -110,7 +116,7 @@ class TtsSpeaker(
         val limitMs = WATCHDOG_BASE_MS + (text.length * WATCHDOG_MS_PER_CHAR / rate().coerceAtLeast(0.5f)).toLong()
         handler.postDelayed(watchdog, limitMs)
         if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) {
-            board.log("Text-to-speech refused the request.")
+            log("Text-to-speech refused the request.")
             finishSpeaking()
         }
     }

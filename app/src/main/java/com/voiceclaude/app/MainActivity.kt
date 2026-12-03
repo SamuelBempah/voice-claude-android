@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,24 +25,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -49,13 +51,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -76,7 +81,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun requiredPermissions(): List<String> = buildList {
+private fun assistantPermissions(): List<String> = buildList {
     add(Manifest.permission.RECORD_AUDIO)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(Manifest.permission.BLUETOOTH_CONNECT)
@@ -97,32 +102,9 @@ private fun MainScreen() {
     val initial = remember { store.load() }
 
     var apiKey by remember { mutableStateOf(initial.apiKey) }
-    var trigger by remember { mutableStateOf(initial.trigger) }
     var model by remember { mutableStateOf(initial.model) }
-    var rate by remember { mutableFloatStateOf(initial.speechRate) }
     var coding by remember { mutableStateOf(initial.codingMode) }
-    var engine by remember { mutableStateOf(initial.speechEngine) }
-    var sttModel by remember { mutableStateOf(initial.transcriptionModel) }
-    var language by remember { mutableStateOf(initial.language) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var batteryUnrestricted by remember { mutableStateOf(isBatteryUnrestricted(context)) }
-
-    val board by StatusBoard.shared.state.collectAsStateWithLifecycle()
-
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        batteryUnrestricted = isBatteryUnrestricted(context)
-    }
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions(),
-    ) {
-        if (isGranted(context, Manifest.permission.RECORD_AUDIO)) {
-            message = null
-            AssistantService.start(context)
-        } else {
-            message = "Microphone permission is required for the assistant to listen."
-        }
-    }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
 
     Column(
         modifier = Modifier
@@ -148,26 +130,12 @@ private fun MainScreen() {
         )
 
         OutlinedTextField(
-            value = trigger,
-            onValueChange = {
-                trigger = it
-                store.saveTrigger(it)
-            },
-            label = { Text("Trigger phrase") },
-            supportingText = {
-                Text("Blank uses \"$DEFAULT_TRIGGER\". While an answer is queued, \"$ADVANCE_WORD\" also advances. Say \"clear\" or \"reset\" to wipe everything.")
-            },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        OutlinedTextField(
             value = model,
             onValueChange = {
                 model = it
                 store.saveModel(it.trim())
             },
-            label = { Text("OpenRouter model ID") },
+            label = { Text("AI model ID (phrasing and answers)") },
             supportingText = { Text("Blank uses $DEFAULT_MODEL. Any ID from openrouter.ai/models works.") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -187,6 +155,305 @@ private fun MainScreen() {
                 )
             }
         }
+
+        TabRow(selectedTabIndex = tab) {
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Reader") })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Assistant") })
+        }
+
+        if (tab == 0) {
+            ReaderTab(
+                store = store,
+                apiKey = apiKey,
+                coding = coding,
+                onCodingChange = {
+                    coding = it
+                    store.saveCodingMode(it)
+                },
+            )
+        } else {
+            AssistantTab(
+                store = store,
+                apiKey = apiKey,
+                coding = coding,
+                onCodingChange = {
+                    coding = it
+                    store.saveCodingMode(it)
+                },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReaderTab(
+    store: SettingsStore,
+    apiKey: String,
+    coding: Boolean,
+    onCodingChange: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val initial = remember { store.loadReader() }
+    var text by rememberSaveable { mutableStateOf("") }
+    var ai by remember { mutableStateOf(initial.aiPhrasing) }
+    var repeats by remember { mutableIntStateOf(initial.repeats) }
+    var rate by remember { mutableFloatStateOf(initial.rate) }
+    var pause by remember { mutableFloatStateOf(initial.pauseSeconds.toFloat()) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    val state by ReaderBoard.shared.state.collectAsStateWithLifecycle()
+    val assistant by StatusBoard.shared.state.collectAsStateWithLifecycle()
+
+    // Reading continues whether or not the notification permission is granted.
+    val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        ReaderService.start(context)
+    }
+
+    fun startService() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !isGranted(context, Manifest.permission.POST_NOTIFICATIONS)
+        ) {
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            ReaderService.start(context)
+        }
+    }
+
+    fun startReading() {
+        when {
+            assistant.running -> message = "Stop the background assistant first (Assistant tab)."
+            text.isBlank() -> message = "Paste or type some text first."
+            ai && apiKey.isBlank() -> message = "Enter your OpenRouter key above, or turn off AI phrasing."
+            else -> {
+                message = null
+                ReaderBoard.shared.pendingText = text
+                ReaderBoard.shared.replay = false
+                startService()
+            }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            label = { Text("Text to read aloud") },
+            minLines = 6,
+            maxLines = 12,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (text.isNotEmpty() && !state.running) {
+            OutlinedButton(onClick = { text = "" }) { Text("Clear text") }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Switch(
+                checked = ai,
+                onCheckedChange = {
+                    ai = it
+                    store.saveReaderAi(it)
+                },
+            )
+            Text("AI phrasing (reads tables, lists, numbers and symbols properly)")
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Switch(checked = coding, onCheckedChange = onCodingChange)
+            Text("Read punctuation and symbols aloud")
+        }
+
+        Text("Repeat each sentence", style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (1..ReaderSettings.MAX_REPEATS).forEach { n ->
+                FilterChip(
+                    selected = repeats == n,
+                    onClick = {
+                        repeats = n
+                        store.saveReaderRepeats(n)
+                    },
+                    label = { Text(if (n == 1) "1 time" else "$n times") },
+                )
+            }
+        }
+
+        Text("Reading speed: ${"%.2f".format(rate)}x", style = MaterialTheme.typography.titleSmall)
+        Slider(
+            value = rate,
+            onValueChange = {
+                val rounded = Math.round(it * 20f) / 20f
+                rate = rounded
+                store.saveReaderRate(rounded)
+            },
+            valueRange = ReaderSettings.MIN_RATE..ReaderSettings.MAX_RATE,
+            steps = 13,
+        )
+
+        Text("Typing pause after each sentence: ${pause.toInt()} s", style = MaterialTheme.typography.titleSmall)
+        Slider(
+            value = pause,
+            onValueChange = {
+                val rounded = Math.round(it).toFloat()
+                pause = rounded
+                store.saveReaderPause(rounded.toInt())
+            },
+            valueRange = 0f..ReaderSettings.MAX_PAUSE_SECONDS.toFloat(),
+            steps = ReaderSettings.MAX_PAUSE_SECONDS - 1,
+        )
+
+        if (!state.running) {
+            Button(
+                onClick = { startReading() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(72.dp),
+            ) {
+                Text("Start reading", fontSize = 20.sp)
+            }
+            if (state.sentences.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = {
+                        if (assistant.running) {
+                            message = "Stop the background assistant first (Assistant tab)."
+                        } else {
+                            message = null
+                            ReaderBoard.shared.replay = true
+                            startService()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Read the last text again (no AI cost)")
+                }
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { ReaderService.send(context, ReaderService.ACTION_PREVIOUS) }) { Text("Prev") }
+                OutlinedButton(onClick = { ReaderService.send(context, ReaderService.ACTION_TOGGLE) }) {
+                    Text(if (state.phase == ReaderPhase.PAUSED) "Play" else "Pause")
+                }
+                OutlinedButton(onClick = { ReaderService.send(context, ReaderService.ACTION_REPEAT) }) { Text("Again") }
+                OutlinedButton(onClick = { ReaderService.send(context, ReaderService.ACTION_NEXT) }) { Text("Next") }
+            }
+            Button(
+                onClick = { ReaderService.send(context, ReaderService.ACTION_STOP) },
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+            ) {
+                Text("Stop reading", fontSize = 18.sp)
+            }
+        }
+
+        message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (state.status.isNotEmpty()) Text(state.status, style = MaterialTheme.typography.bodyMedium)
+
+        if (state.sentences.isNotEmpty()) {
+            val total = state.sentences.size
+            val current = state.sentences.getOrNull(state.index)
+            val label = when (state.phase) {
+                ReaderPhase.FINISHED -> "Finished: $total sentences"
+                ReaderPhase.IDLE -> "$total sentences ready"
+                else -> "Sentence ${state.index + 1} of $total, reading ${state.repeat} of ${state.repeats}" +
+                    if (state.phase == ReaderPhase.PAUSED) " (paused)" else ""
+            }
+            Text(label, style = MaterialTheme.typography.titleSmall)
+            if (current != null && state.running) {
+                Text(current, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+            }
+            SentenceList(state.sentences, state.index, state.running)
+        }
+
+        Text(
+            "Earbuds: tap once to pause or resume, twice for the next sentence, three times for the previous one. " +
+                "Reading continues with the screen off.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun SentenceList(sentences: List<String>, current: Int, active: Boolean) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(current) {
+        if (active && current in sentences.indices) listState.animateScrollToItem(current)
+    }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(220.dp)
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        itemsIndexed(sentences) { index, sentence ->
+            val isCurrent = active && index == current
+            Text(
+                text = "${index + 1}. $sentence",
+                fontSize = 14.sp,
+                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AssistantTab(
+    store: SettingsStore,
+    apiKey: String,
+    coding: Boolean,
+    onCodingChange: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val initial = remember { store.load() }
+
+    var trigger by remember { mutableStateOf(initial.trigger) }
+    var rate by remember { mutableFloatStateOf(initial.speechRate) }
+    var engine by remember { mutableStateOf(initial.speechEngine) }
+    var sttModel by remember { mutableStateOf(initial.transcriptionModel) }
+    var language by remember { mutableStateOf(initial.language) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var batteryUnrestricted by remember { mutableStateOf(isBatteryUnrestricted(context)) }
+
+    val board by StatusBoard.shared.state.collectAsStateWithLifecycle()
+    val reader by ReaderBoard.shared.state.collectAsStateWithLifecycle()
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        batteryUnrestricted = isBatteryUnrestricted(context)
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        if (isGranted(context, Manifest.permission.RECORD_AUDIO)) {
+            message = null
+            AssistantService.start(context)
+        } else {
+            message = "Microphone permission is required for the assistant to listen."
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "Listens in the background, hears a trigger phrase, and speaks the AI's answer in short chunks.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+
+        OutlinedTextField(
+            value = trigger,
+            onValueChange = {
+                trigger = it
+                store.saveTrigger(it)
+            },
+            label = { Text("Trigger phrase") },
+            supportingText = {
+                Text("Blank uses \"$DEFAULT_TRIGGER\". While an answer is queued, \"$ADVANCE_WORD\" also advances. Say \"clear\" or \"reset\" to wipe everything.")
+            },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         Text("Speech recognition", style = MaterialTheme.typography.titleSmall)
         EngineOption(
@@ -231,7 +498,7 @@ private fun MainScreen() {
         }
         Text("Changes to the speech engine apply the next time you start the service.", style = MaterialTheme.typography.bodySmall)
 
-        Text("Speech rate: ${"%.1f".format(rate)}x", style = MaterialTheme.typography.titleSmall)
+        Text("Answer speech rate: ${"%.1f".format(rate)}x", style = MaterialTheme.typography.titleSmall)
         Slider(
             value = rate,
             onValueChange = {
@@ -244,13 +511,7 @@ private fun MainScreen() {
         )
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Switch(
-                checked = coding,
-                onCheckedChange = {
-                    coding = it
-                    store.saveCodingMode(it)
-                },
-            )
+            Switch(checked = coding, onCheckedChange = onCodingChange)
             Text("Coding Mode (speak punctuation as words)")
         }
 
@@ -258,11 +519,13 @@ private fun MainScreen() {
             onClick = {
                 if (board.running) {
                     AssistantService.stop(context)
+                } else if (reader.running) {
+                    message = "Stop reading first (Reader tab)."
                 } else if (apiKey.isBlank()) {
                     message = "Enter your OpenRouter API key first."
                 } else {
                     message = null
-                    val missing = requiredPermissions().filterNot { isGranted(context, it) }
+                    val missing = assistantPermissions().filterNot { isGranted(context, it) }
                     if (missing.isEmpty()) {
                         AssistantService.start(context)
                     } else {
@@ -340,6 +603,17 @@ private fun MainScreen() {
 }
 
 @Composable
+private fun EngineOption(selected: Boolean, title: String, detail: String, onSelect: () -> Unit) {
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RadioButton(selected = selected, onClick = onSelect)
+        Column(modifier = Modifier.padding(top = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(detail, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
 private fun LogPanel(lines: List<String>) {
     val listState = rememberLazyListState()
     LaunchedEffect(lines.size) {
@@ -353,19 +627,8 @@ private fun LogPanel(lines: List<String>) {
             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
             .padding(8.dp),
     ) {
-        items(lines) { line ->
+        itemsIndexed(lines) { _, line ->
             Text(line, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-        }
-    }
-}
-
-@Composable
-private fun EngineOption(selected: Boolean, title: String, detail: String, onSelect: () -> Unit) {
-    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        RadioButton(selected = selected, onClick = onSelect)
-        Column(modifier = Modifier.padding(top = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(detail, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

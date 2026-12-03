@@ -130,7 +130,7 @@ class AssistantService : Service() {
         val speaker = TtsSpeaker(
             context = this,
             handler = handler,
-            board = board,
+            log = board::log,
             rate = { store.load().speechRate },
             useCommunicationRoute = { audioRouter.routed },
             onSpeakingChanged = { speaking ->

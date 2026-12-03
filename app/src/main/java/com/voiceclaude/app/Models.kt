@@ -65,4 +65,27 @@ interface Transcriber {
 /** Speaks text aloud (replacing anything currently being spoken). */
 interface Speaker {
     fun speak(text: String)
+
+    /** Cuts off anything being spoken. */
+    fun stop() = Unit
+}
+
+/** Rewrites text into short sentences that sound right when read aloud. */
+interface Phraser {
+    suspend fun phrase(text: String, settings: AssistantSettings): List<String>
+}
+
+/** Settings for the read-aloud feature. */
+data class ReaderSettings(
+    val repeats: Int = 3,
+    val rate: Float = 0.75f,
+    val pauseSeconds: Int = 2,
+    val aiPhrasing: Boolean = true,
+) {
+    companion object {
+        const val MAX_REPEATS = 3
+        const val MIN_RATE = 0.5f
+        const val MAX_RATE = 1.2f
+        const val MAX_PAUSE_SECONDS = 8
+    }
 }
