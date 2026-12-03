@@ -56,7 +56,7 @@ class AssistantEngineTest {
         engine.onFinalUtterance("what is a mutex")
         engine.onFinalUtterance("and how does it differ from a semaphore")
         engine.onFinalUtterance("go ahead")
-        assertEquals(listOf("what is a mutex and how does it differ from a semaphore"), backend.requests)
+        assertEquals(listOf("What is a mutex and how does it differ from a semaphore"), backend.requests)
         assertEquals(listOf("one"), speaker.spoken)
         assertEquals(listOf("two", "three"), board.state.value.queue)
         assertEquals("", board.state.value.buffer)
@@ -65,7 +65,7 @@ class AssistantEngineTest {
     @Test
     fun textBeforeTriggerInSameUtteranceIsIncluded() {
         engine.onFinalUtterance("explain recursion Go Ahead")
-        assertEquals(listOf("explain recursion"), backend.requests)
+        assertEquals(listOf("Explain recursion"), backend.requests)
     }
 
     @Test
@@ -96,7 +96,7 @@ class AssistantEngineTest {
     fun nextDoesNotTriggerWhileListening() {
         engine.onFinalUtterance("what happens next")
         assertTrue(backend.requests.isEmpty())
-        assertEquals("what happens next", board.state.value.buffer)
+        assertEquals("What happens next", board.state.value.buffer)
     }
 
     @Test
@@ -113,7 +113,7 @@ class AssistantEngineTest {
     @Test
     fun clearInsideLongSentenceIsNotACommand() {
         engine.onFinalUtterance("that explanation was not clear to me")
-        assertEquals("that explanation was not clear to me", board.state.value.buffer)
+        assertEquals("That explanation was not clear to me", board.state.value.buffer)
     }
 
     @Test
@@ -122,7 +122,7 @@ class AssistantEngineTest {
         clock += 31_000L
         engine.onFinalUtterance("fresh words")
         engine.onFinalUtterance("go ahead")
-        assertEquals(listOf("fresh words"), backend.requests)
+        assertEquals(listOf("Fresh words"), backend.requests)
     }
 
     @Test
@@ -158,6 +158,51 @@ class AssistantEngineTest {
         assertTrue(backend.requests.isEmpty())
         engine.onFinalUtterance("Over to you.")
         assertEquals(1, backend.requests.size)
+    }
+
+    @Test
+    fun everythingHeardIsLoggedAndCorrected() {
+        engine.onFinalUtterance("um i think the the server is down")
+        val log = board.state.value.log
+        assertTrue(log.any { it.contains("Heard: \"um i think the the server is down\"  ->  \"I think the server is down\"") })
+        assertEquals("I think the server is down", board.state.value.buffer)
+    }
+
+    @Test
+    fun misheardTriggerStillFires() {
+        for (variant in listOf("go a head", "goahead", "go ahed", "Go-ahead.")) {
+            backend.requests.clear()
+            engine.reset()
+            engine.onFinalUtterance("what is a mutex")
+            engine.onFinalUtterance(variant)
+            assertEquals("variant '$variant'", listOf("What is a mutex"), backend.requests)
+        }
+    }
+
+    @Test
+    fun unrelatedWordsDoNotFireFuzzyTrigger() {
+        engine.onFinalUtterance("the road ahead is long and we go home")
+        assertTrue(backend.requests.isEmpty())
+    }
+
+    @Test
+    fun partialResultEndingWithTriggerFiresImmediately() {
+        engine.onFinalUtterance("explain a semaphore")
+        assertTrue(!engine.onPartial("go"))
+        assertTrue(engine.onPartial("go ahead"))
+        assertEquals(listOf("Explain a semaphore"), backend.requests)
+    }
+
+    @Test
+    fun partialResultWithTriggerMidSentenceIsLeftForTheFinalResult() {
+        assertTrue(!engine.onPartial("go ahead and sit down"))
+        assertTrue(backend.requests.isEmpty())
+    }
+
+    @Test
+    fun emptyBufferTellsTheUser() {
+        engine.onFinalUtterance("go ahead")
+        assertEquals(listOf("Nothing heard yet."), speaker.spoken)
     }
 
     @Test

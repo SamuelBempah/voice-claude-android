@@ -268,7 +268,13 @@ private fun MainScreen() {
         Text("Status: ${board.phase}", style = MaterialTheme.typography.titleMedium)
         Text("Rolling buffer (last 30 s):", style = MaterialTheme.typography.titleSmall)
         Text(
-            text = board.buffer.ifEmpty { "(empty)" } + if (board.partial.isNotEmpty()) "  …${board.partial}" else "",
+            text = board.buffer.ifEmpty { "(empty)" },
+            fontFamily = FontFamily.Monospace,
+            fontSize = 13.sp,
+        )
+        Text("Hearing now:", style = MaterialTheme.typography.titleSmall)
+        Text(
+            text = board.partial.ifEmpty { "(silence)" },
             fontFamily = FontFamily.Monospace,
             fontSize = 13.sp,
         )

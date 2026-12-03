@@ -31,7 +31,6 @@ class AssistantEngine(
     private var busy = false
     private var requestId = 0
     private var job: Job? = null
-    private val nextRegex = TriggerMatcher.regexFor(ADVANCE_WORD)
 
     fun start() {
         board.update { it.copy(running = true) }
@@ -46,9 +45,20 @@ class AssistantEngine(
         busy = false
     }
 
-    /** Live (non-final) recognition text, shown in the UI only. */
-    fun onPartial(text: String) {
+    /**
+     * Live (non-final) recognition text. When the partial text already ends with a command phrase
+     * it is processed immediately instead of waiting for the recogniser to finish the utterance;
+     * returns true in that case so the caller can restart the recogniser.
+     */
+    fun onPartial(text: String): Boolean {
         board.update { it.copy(partial = text) }
+        if (busy) return false
+        val trigger = settings().effectiveTrigger
+        val ends = TriggerMatcher.endsWith(text, trigger) ||
+            (queue.isNotEmpty() && TriggerMatcher.endsWith(text, ADVANCE_WORD))
+        if (!ends) return false
+        onFinalUtterance(text)
+        return true
     }
 
     /** Called once per finished recognition result. */
@@ -56,6 +66,12 @@ class AssistantEngine(
         board.update { it.copy(partial = "") }
         val text = raw.trim()
         if (text.isEmpty()) return
+        val cleaned = TextCleaner.clean(text)
+        if (cleaned.lowercase() == text.lowercase()) {
+            board.log("Heard: \"$cleaned\"")
+        } else {
+            board.log("Heard: \"$text\"  ->  \"$cleaned\"")
+        }
         prune()
 
         if (TriggerMatcher.isReset(text)) {
@@ -63,23 +79,27 @@ class AssistantEngine(
             return
         }
         if (busy) {
-            board.log("Ignored while waiting for the answer: \"$text\"")
+            board.log("Still waiting for the answer; ignored.")
             return
         }
+        val trigger = settings().effectiveTrigger
         if (queue.isNotEmpty()) {
-            val advance = TriggerMatcher.regexFor(settings().effectiveTrigger)?.containsMatchIn(text) == true ||
-                nextRegex?.containsMatchIn(text) == true
-            if (advance) advance()
+            val range = TriggerMatcher.find(text, trigger) ?: TriggerMatcher.find(text, ADVANCE_WORD)
+            if (range != null) advance()
             return
         }
 
-        val match = TriggerMatcher.regexFor(settings().effectiveTrigger)?.find(text)
-        if (match == null) {
-            segments.addLast(Segment(now(), text))
+        val range = TriggerMatcher.find(text, trigger)
+        if (range == null) {
+            segments.addLast(Segment(now(), TextCleaner.clean(text, capitalize = false)))
             publish()
             return
         }
-        val before = text.substring(0, match.range.first).trim()
+        val matched = text.substring(range.first, range.last + 1)
+        if (!matched.equals(trigger, ignoreCase = true)) {
+            board.log("Trigger: heard \"$matched\", taken as \"$trigger\".")
+        }
+        val before = TextCleaner.clean(text.substring(0, range.first), capitalize = false)
         if (before.isNotEmpty()) segments.addLast(Segment(now(), before))
         submit()
     }
@@ -111,13 +131,14 @@ class AssistantEngine(
         val transcript = bufferText()
         if (transcript.isBlank()) {
             board.log("Nothing in the buffer to send.")
+            speaker.speak("Nothing heard yet.")
             publish()
             return
         }
         segments.clear()
         busy = true
         val id = ++requestId
-        board.log("Sending: $transcript")
+        board.log("Sending to the model: $transcript")
         publish()
 
         job = scope.launch {
@@ -169,7 +190,8 @@ class AssistantEngine(
         return removed
     }
 
-    private fun bufferText(): String = segments.joinToString(" ") { it.text }
+    private fun bufferText(): String =
+        segments.joinToString(" ") { it.text }.replaceFirstChar { it.uppercase() }
 
     private fun publish() {
         val phase = when {

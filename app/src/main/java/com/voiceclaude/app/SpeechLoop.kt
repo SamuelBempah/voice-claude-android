@@ -31,6 +31,9 @@ class SpeechLoop(
     private var running = false
     private var paused = false
     private var consecutiveErrors = 0
+    private var silentCycles = 0
+    private var announcedReady = false
+    private var generation = 0
 
     private val startRunnable = Runnable { startListening() }
 
@@ -43,8 +46,16 @@ class SpeechLoop(
         putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
     }
 
-    private val recognitionListener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) = Unit
+    /** Listener bound to one recognizer; callbacks from a destroyed recognizer are ignored. */
+    private fun listenerFor(owner: Int) = object : RecognitionListener {
+        private fun stale() = owner != generation || !running || paused
+
+        override fun onReadyForSpeech(params: Bundle?) {
+            if (owner != generation || announcedReady) return
+            announcedReady = true
+            board.log("Microphone is open and listening.")
+        }
+
         override fun onBeginningOfSpeech() = Unit
         override fun onRmsChanged(rmsdB: Float) = Unit
         override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -52,21 +63,27 @@ class SpeechLoop(
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
 
         override fun onPartialResults(partialResults: Bundle?) {
-            if (!running || paused) return
+            if (stale()) return
+            silentCycles = 0
             firstResult(partialResults)?.let { listener.onPartial(it) }
         }
 
         override fun onResults(results: Bundle?) {
-            if (!running || paused) return
+            if (stale()) return
             consecutiveErrors = 0
+            silentCycles = 0
             firstResult(results)?.let { listener.onFinal(it) }
             scheduleStart(RESTART_DELAY_MS)
         }
 
         override fun onError(error: Int) {
-            if (!running || paused) return
+            if (stale()) return
             when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                    silentCycles++
+                    if (silentCycles == SILENT_CYCLES_BEFORE_NOTE) {
+                        board.log("No speech picked up for a while. Still listening; check the mic or Bluetooth route if this is unexpected.")
+                    }
                     scheduleStart(RESTART_DELAY_MS)
                 }
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
@@ -95,6 +112,8 @@ class SpeechLoop(
         running = true
         paused = false
         consecutiveErrors = 0
+        silentCycles = 0
+        announcedReady = false
         scheduleStart(0)
     }
 
@@ -139,7 +158,7 @@ class SpeechLoop(
 
     private fun createRecognizer(): SpeechRecognizer? = try {
         SpeechRecognizer.createSpeechRecognizer(context).also {
-            it.setRecognitionListener(recognitionListener)
+            it.setRecognitionListener(listenerFor(generation))
             recognizer = it
         }
     } catch (e: Exception) {
@@ -149,6 +168,7 @@ class SpeechLoop(
     }
 
     private fun destroyRecognizer() {
+        generation++
         recognizer?.let {
             try {
                 it.cancel()
@@ -190,5 +210,6 @@ class SpeechLoop(
         const val BASE_BACKOFF_MS = 500L
         const val MAX_BACKOFF_MS = 5_000L
         const val ERROR_SERVER_DISCONNECTED = 11
+        const val SILENT_CYCLES_BEFORE_NOTE = 12
     }
 }

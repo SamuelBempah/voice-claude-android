@@ -29,6 +29,12 @@ class TtsSpeaker(
     private var failed = false
     private var pendingText: String? = null
     private var utteranceCounter = 0
+    private var currentUtterance: String? = null
+    private val watchdog = Runnable {
+        board.log("Text-to-speech did not report finishing; resuming the microphone.")
+        tts.stop()
+        finishSpeaking()
+    }
     private val tts: TextToSpeech = TextToSpeech(context.applicationContext) { status ->
         handler.post { onInit(status) }
     }
@@ -45,6 +51,7 @@ class TtsSpeaker(
     fun shutdown() {
         ready = false
         pendingText = null
+        handler.removeCallbacks(watchdog)
         tts.stop()
         tts.shutdown()
     }
@@ -60,21 +67,19 @@ class TtsSpeaker(
             tts.setLanguage(Locale.US)
         }
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {
-                handler.post { onSpeakingChanged(true) }
-            }
+            override fun onStart(utteranceId: String?) = Unit
 
             override fun onDone(utteranceId: String?) {
-                handler.post { onSpeakingChanged(false) }
+                handler.post { if (utteranceId == currentUtterance) finishSpeaking() }
             }
 
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                handler.post { onSpeakingChanged(false) }
+                handler.post { if (utteranceId == currentUtterance) finishSpeaking() }
             }
 
             override fun onError(utteranceId: String?, errorCode: Int) {
-                handler.post { onSpeakingChanged(false) }
+                handler.post { if (utteranceId == currentUtterance) finishSpeaking() }
             }
         })
         ready = true
@@ -99,9 +104,25 @@ class TtsSpeaker(
         tts.setSpeechRate(rate())
         onSpeakingChanged(true)
         val id = "chunk-${utteranceCounter++}"
+        currentUtterance = id
+        handler.removeCallbacks(watchdog)
+        // Safety net: never leave the microphone paused if the engine fails to report completion.
+        val limitMs = WATCHDOG_BASE_MS + (text.length * WATCHDOG_MS_PER_CHAR / rate().coerceAtLeast(0.5f)).toLong()
+        handler.postDelayed(watchdog, limitMs)
         if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) {
             board.log("Text-to-speech refused the request.")
-            onSpeakingChanged(false)
+            finishSpeaking()
         }
+    }
+
+    private fun finishSpeaking() {
+        handler.removeCallbacks(watchdog)
+        currentUtterance = null
+        onSpeakingChanged(false)
+    }
+
+    private companion object {
+        const val WATCHDOG_BASE_MS = 8_000L
+        const val WATCHDOG_MS_PER_CHAR = 120f
     }
 }

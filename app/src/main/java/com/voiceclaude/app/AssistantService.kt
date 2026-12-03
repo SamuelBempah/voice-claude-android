@@ -153,7 +153,11 @@ class AssistantService : Service() {
             handler = handler,
             board = board,
             listener = object : SpeechLoop.Listener {
-                override fun onPartial(text: String) = assistant.onPartial(text)
+                override fun onPartial(text: String) {
+                    // A command at the end of the partial text was handled immediately; cut the
+                    // utterance so its final result is not processed a second time.
+                    if (assistant.onPartial(text)) speech?.restart()
+                }
                 override fun onFinal(text: String) = assistant.onFinalUtterance(text)
                 override fun onFatal(message: String) {
                     board.log(message)
