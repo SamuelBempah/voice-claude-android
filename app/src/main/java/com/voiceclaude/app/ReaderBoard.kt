@@ -10,7 +10,7 @@ enum class ReaderPhase { IDLE, PREPARING, READING, PAUSED, WAITING, FINISHED }
 data class ReaderState(
     val running: Boolean = false,
     val phase: ReaderPhase = ReaderPhase.IDLE,
-    val sentences: List<String> = emptyList(),
+    val sentences: List<Sentence> = emptyList(),
     val index: Int = 0,
     val repeat: Int = 1,
     val repeats: Int = 3,

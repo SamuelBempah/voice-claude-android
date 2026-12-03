@@ -197,6 +197,7 @@ private fun ReaderTab(
     val initial = remember { store.loadReader() }
     var text by rememberSaveable { mutableStateOf("") }
     var ai by remember { mutableStateOf(initial.aiPhrasing) }
+    var explain by remember { mutableStateOf(initial.explainCode) }
     var repeats by remember { mutableIntStateOf(initial.repeats) }
     var rate by remember { mutableFloatStateOf(initial.rate) }
     var pause by remember { mutableFloatStateOf(initial.pauseSeconds.toFloat()) }
@@ -263,6 +264,16 @@ private fun ReaderTab(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Switch(checked = coding, onCheckedChange = onCodingChange)
             Text("Read punctuation and symbols aloud")
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Switch(
+                checked = explain,
+                onCheckedChange = {
+                    explain = it
+                    store.saveReaderExplainCode(it)
+                },
+            )
+            Text("Explain code snippets after reading them (needs AI phrasing)")
         }
 
         Text("Voice", style = MaterialTheme.typography.titleSmall)
@@ -441,7 +452,7 @@ private fun ReaderTab(
             }
             Text(label, style = MaterialTheme.typography.titleSmall)
             if (current != null && state.running) {
-                Text(current, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+                Text(current.text, fontSize = 20.sp, fontWeight = FontWeight.Medium)
             }
             SentenceList(state.sentences, state.index, state.running)
         }
@@ -455,7 +466,7 @@ private fun ReaderTab(
 }
 
 @Composable
-private fun SentenceList(sentences: List<String>, current: Int, active: Boolean) {
+private fun SentenceList(sentences: List<Sentence>, current: Int, active: Boolean) {
     val listState = rememberLazyListState()
     LaunchedEffect(current) {
         if (active && current in sentences.indices) listState.animateScrollToItem(current)
@@ -472,7 +483,11 @@ private fun SentenceList(sentences: List<String>, current: Int, active: Boolean)
         itemsIndexed(sentences) { index, sentence ->
             val isCurrent = active && index == current
             Text(
-                text = "${index + 1}. $sentence",
+                text = "${index + 1}. " + when (sentence.kind) {
+                    SentenceKind.CODE -> "[code] "
+                    SentenceKind.NOTE -> "[note] "
+                    SentenceKind.TEXT -> ""
+                } + sentence.text,
                 fontSize = 14.sp,
                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
                 color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,

@@ -35,6 +35,10 @@ and lets you advance by voice or with a silent earbud tap.
 6. **Voice.** The default is a *natural voice* generated through OpenRouter's text-to-speech endpoint (`/audio/speech`) with `hexgrad/kokoro-82m`, one of the cheapest neural voices listed (well under a dollar per million characters, so a few cents per hour of text). Pick a voice preset or type any model and voice name; **Test voice** plays a short sample. Each sentence is synthesised once and cached on the phone, so the repeats and "Read again" cost nothing, and the next sentence is fetched while the current one plays. If the voice service fails (no credit, no connection, unknown voice), the phone's own voice takes over so reading never stops. Choose **Phone voice** for a free, offline, robotic voice.
 7. **Read the last text again** replays the prepared sentences without calling the AI.
 
+### Code snippets
+
+Paste code (ideally in ``` fences) and the Reader announces "Code snippet in Python.", reads it **line by line so you can type along**, then says "End of snippet." Every symbol is named, nested lines start with "indent 2,", empty lines are "blank line", and identifiers say their casing ("camel case get user name", "snake case max retries"). Code lines are repeated and followed by your typing pause like normal sentences. With **Explain code snippets** on (and AI phrasing), a short plain-English explanation follows; it is read once, with no typing pause. Without AI phrasing the app still reads the code, but cannot explain it. Explanation quality depends on the chat model you pick.
+
 ## Speech recognition for the Assistant (hears whispers)
 
 Android's built-in recogniser ignores quiet speech, so the default engine is **OpenRouter

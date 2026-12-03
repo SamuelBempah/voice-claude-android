@@ -191,6 +191,7 @@ class ReaderService : Service() {
     private suspend fun prepareAndRead(reader: ReaderEngine, text: String, store: SettingsStore, preview: Boolean) {
         val chatSettings = store.load()
         val config = store.loadReader().let { if (preview) it.copy(aiPhrasing = false) else it }
+        val options = PhraseOptions(spellSymbols = chatSettings.codingMode, explainCode = config.explainCode)
         val parts = TextChunker.chunk(text)
         val phraser = PhrasingClient()
         var warned = false
@@ -200,7 +201,7 @@ class ReaderService : Service() {
             }
             val sentences = if (config.aiPhrasing) {
                 try {
-                    phraser.phrase(part, chatSettings).ifEmpty { LocalPhraser.phrase(part, chatSettings.codingMode) }
+                    phraser.phrase(part, chatSettings, options).ifEmpty { LocalPhraser.phrase(part, options.spellSymbols) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -209,10 +210,10 @@ class ReaderService : Service() {
                         val reason = (e as? AssistantException)?.message ?: "The AI request failed."
                         board.update { it.copy(status = "$reason Reading without AI phrasing.") }
                     }
-                    LocalPhraser.phrase(part, chatSettings.codingMode)
+                    LocalPhraser.phrase(part, options.spellSymbols)
                 }
             } else {
-                LocalPhraser.phrase(part, chatSettings.codingMode)
+                LocalPhraser.phrase(part, options.spellSymbols)
             }
             if (i == 0) reader.start(sentences, moreComing = i < parts.lastIndex) else reader.append(sentences)
         }

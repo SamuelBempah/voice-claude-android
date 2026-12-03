@@ -74,9 +74,19 @@ class ReaderEngineTest {
         scheduler.advance(ms)
     }
 
+    private fun sentences(vararg t: String) = t.map { Sentence(it) }
+
+    @Test
+    fun notesAreReadOnceWithoutATypingPause() {
+        engine.start(listOf(Sentence("Note.", SentenceKind.NOTE), Sentence("Next.")), moreComing = false)
+        assertEquals(listOf("Note."), speaker.spoken)
+        finishUtteranceAndWait(1_000)
+        assertEquals(listOf("Note.", "Next."), speaker.spoken)
+    }
+
     @Test
     fun eachSentenceIsReadThreeTimesThenTheNextOne() {
-        engine.start(listOf("One.", "Two."), moreComing = false)
+        engine.start(sentences("One.", "Two."), moreComing = false)
         assertEquals(listOf("One."), speaker.spoken)
         finishUtteranceAndWait(ReaderEngine.REPEAT_GAP_MS)
         finishUtteranceAndWait(ReaderEngine.REPEAT_GAP_MS)
@@ -90,7 +100,7 @@ class ReaderEngineTest {
 
     @Test
     fun nextSentenceIsPrefetchedWhileTheCurrentOneIsSpoken() {
-        engine.start(listOf("One.", "Two.", "Three."), moreComing = false)
+        engine.start(sentences("One.", "Two.", "Three."), moreComing = false)
         assertEquals(listOf("Two."), speaker.prefetched)
         engine.next()
         assertEquals("Three.", speaker.prefetched.last())
@@ -100,7 +110,7 @@ class ReaderEngineTest {
 
     @Test
     fun nothingIsSpokenBeforeTheGapHasElapsed() {
-        engine.start(listOf("One."), moreComing = false)
+        engine.start(sentences("One."), moreComing = false)
         engine.onSpeechDone()
         scheduler.advance(ReaderEngine.REPEAT_GAP_MS - 1)
         assertEquals(1, speaker.spoken.size)
@@ -111,7 +121,7 @@ class ReaderEngineTest {
     @Test
     fun repeatCountSettingIsHonoured() {
         config = config.copy(repeats = 1, pauseSeconds = 0)
-        engine.start(listOf("One.", "Two."), moreComing = false)
+        engine.start(sentences("One.", "Two."), moreComing = false)
         finishUtteranceAndWait(ReaderEngine.SENTENCE_GAP_MS)
         assertEquals(listOf("One.", "Two."), speaker.spoken)
     }
@@ -119,7 +129,7 @@ class ReaderEngineTest {
     @Test
     fun finishesAfterTheLastSentenceAndReportsOnce() {
         config = config.copy(repeats = 1, pauseSeconds = 0)
-        engine.start(listOf("Only."), moreComing = false)
+        engine.start(sentences("Only."), moreComing = false)
         finishUtteranceAndWait(ReaderEngine.SENTENCE_GAP_MS)
         assertEquals(ReaderPhase.FINISHED, board.state.value.phase)
         assertEquals(1, finished)
@@ -129,7 +139,7 @@ class ReaderEngineTest {
 
     @Test
     fun pauseSilencesAndResumeRestartsTheCurrentRepetition() {
-        engine.start(listOf("One.", "Two."), moreComing = false)
+        engine.start(sentences("One.", "Two."), moreComing = false)
         engine.toggle()
         assertEquals(ReaderPhase.PAUSED, board.state.value.phase)
         assertEquals(1, speaker.stops)
@@ -143,7 +153,7 @@ class ReaderEngineTest {
 
     @Test
     fun pauseDuringAGapCancelsTheScheduledRepeat() {
-        engine.start(listOf("One."), moreComing = false)
+        engine.start(sentences("One."), moreComing = false)
         engine.onSpeechDone()
         engine.pause()
         scheduler.advance(60_000)
@@ -152,7 +162,7 @@ class ReaderEngineTest {
 
     @Test
     fun nextSkipsRemainingRepeatsAndPreviousGoesBack() {
-        engine.start(listOf("A.", "B.", "C."), moreComing = false)
+        engine.start(sentences("A.", "B.", "C."), moreComing = false)
         engine.next()
         assertEquals("B.", speaker.spoken.last())
         engine.next()
@@ -168,7 +178,7 @@ class ReaderEngineTest {
 
     @Test
     fun movingWhilePausedDoesNotSpeakUntilResumed() {
-        engine.start(listOf("A.", "B."), moreComing = false)
+        engine.start(sentences("A.", "B."), moreComing = false)
         engine.pause()
         val before = speaker.spoken.size
         engine.next()
@@ -180,7 +190,7 @@ class ReaderEngineTest {
 
     @Test
     fun repeatNowRestartsTheSentence() {
-        engine.start(listOf("A."), moreComing = false)
+        engine.start(sentences("A."), moreComing = false)
         engine.onSpeechDone()
         scheduler.advance(ReaderEngine.REPEAT_GAP_MS)
         assertEquals(2, board.state.value.repeat)
@@ -192,20 +202,20 @@ class ReaderEngineTest {
     @Test
     fun waitsForMoreTextThenContinuesWhenItArrives() {
         config = config.copy(repeats = 1, pauseSeconds = 0)
-        engine.start(listOf("A."), moreComing = true)
+        engine.start(sentences("A."), moreComing = true)
         finishUtteranceAndWait(ReaderEngine.SENTENCE_GAP_MS)
         assertEquals(ReaderPhase.WAITING, board.state.value.phase)
         assertEquals(0, finished)
-        engine.append(listOf("B.", "C."))
+        engine.append(sentences("B.", "C."))
         assertEquals("B.", speaker.spoken.last())
         assertEquals(ReaderPhase.READING, board.state.value.phase)
-        assertEquals(listOf("A.", "B.", "C."), board.state.value.sentences)
+        assertEquals(listOf("A.", "B.", "C."), board.state.value.sentences.map { it.text })
     }
 
     @Test
     fun finishLoadingWhileWaitingFinishes() {
         config = config.copy(repeats = 1, pauseSeconds = 0)
-        engine.start(listOf("A."), moreComing = true)
+        engine.start(sentences("A."), moreComing = true)
         finishUtteranceAndWait(ReaderEngine.SENTENCE_GAP_MS)
         engine.finishLoading()
         assertEquals(ReaderPhase.FINISHED, board.state.value.phase)
@@ -215,7 +225,7 @@ class ReaderEngineTest {
     @Test
     fun playAfterFinishedReadsFromTheTop() {
         config = config.copy(repeats = 1, pauseSeconds = 0)
-        engine.start(listOf("A.", "B."), moreComing = false)
+        engine.start(sentences("A.", "B."), moreComing = false)
         finishUtteranceAndWait(ReaderEngine.SENTENCE_GAP_MS)
         finishUtteranceAndWait(ReaderEngine.SENTENCE_GAP_MS)
         assertEquals(ReaderPhase.FINISHED, board.state.value.phase)
@@ -226,10 +236,10 @@ class ReaderEngineTest {
 
     @Test
     fun stopKeepsSentencesForReplay() {
-        engine.start(listOf("A.", "B."), moreComing = false)
+        engine.start(sentences("A.", "B."), moreComing = false)
         engine.stop()
         assertEquals(ReaderPhase.IDLE, board.state.value.phase)
-        assertEquals(listOf("A.", "B."), board.state.value.sentences)
+        assertEquals(listOf("A.", "B."), board.state.value.sentences.map { it.text })
         scheduler.advance(60_000)
         assertEquals(1, speaker.spoken.size)
     }

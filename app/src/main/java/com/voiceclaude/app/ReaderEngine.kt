@@ -14,7 +14,7 @@ class ReaderEngine(
     private val settings: () -> ReaderSettings,
     private val onFinished: () -> Unit = {},
 ) {
-    private val sentences = ArrayList<String>()
+    private val sentences = ArrayList<Sentence>()
     private var index = 0
     private var repeat = 1
     private var phase = ReaderPhase.IDLE
@@ -23,7 +23,7 @@ class ReaderEngine(
     private var speaking = false
 
     /** Starts reading [first]; set [moreComing] when [append] and [finishLoading] will follow. */
-    fun start(first: List<String>, moreComing: Boolean) {
+    fun start(first: List<Sentence>, moreComing: Boolean) {
         halt()
         sentences.clear()
         sentences.addAll(first)
@@ -41,7 +41,7 @@ class ReaderEngine(
         publish()
     }
 
-    fun append(more: List<String>) {
+    fun append(more: List<Sentence>) {
         if (more.isEmpty()) return
         val wasWaiting = phase == ReaderPhase.WAITING
         sentences.addAll(more)
@@ -132,7 +132,11 @@ class ReaderEngine(
         if (phase != ReaderPhase.READING || !speaking) return
         speaking = false
         val config = settings()
-        gap = if (repeat < config.repeats) {
+        val current = sentences[index]
+        // Narration is listen-only: read once, and no time to type before the next sentence.
+        val repeatsHere = if (current.kind == SentenceKind.NOTE) 1 else config.repeats
+        val typingPauseMs = if (current.kind == SentenceKind.NOTE) 0L else config.pauseSeconds * 1000L
+        gap = if (repeat < repeatsHere) {
             scheduler.schedule(REPEAT_GAP_MS) {
                 gap = null
                 repeat++
@@ -140,7 +144,7 @@ class ReaderEngine(
                 publish()
             }
         } else {
-            scheduler.schedule(SENTENCE_GAP_MS + config.pauseSeconds * 1000L) {
+            scheduler.schedule(SENTENCE_GAP_MS + typingPauseMs) {
                 gap = null
                 moveForward()
             }
@@ -189,8 +193,8 @@ class ReaderEngine(
 
     private fun speakCurrent() {
         speaking = true
-        speaker.speak(sentences[index])
-        sentences.getOrNull(index + 1)?.let { speaker.prefetch(it) }
+        speaker.speak(sentences[index].text)
+        sentences.getOrNull(index + 1)?.let { speaker.prefetch(it.text) }
     }
 
     private fun halt() {
@@ -209,7 +213,7 @@ class ReaderEngine(
 
     private fun publish() {
         val shown = index.coerceAtMost(sentences.size)
-        val total = settings().repeats
+        val total = if (sentences.getOrNull(shown)?.kind == SentenceKind.NOTE) 1 else settings().repeats
         board.update { it.copy(phase = phase, index = shown, repeat = repeat, repeats = total) }
     }
 

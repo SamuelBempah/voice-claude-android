@@ -135,50 +135,6 @@ object SentenceSplitter {
     }
 }
 
-/** Splits long text into pieces that fit one AI request, never cutting inside a paragraph or table if avoidable. */
-object TextChunker {
-    const val MAX_CHARS = 3_500
-
-    fun chunk(text: String, maxChars: Int = MAX_CHARS): List<String> {
-        val paragraphs = text.replace("\r\n", "\n").split(Regex("\n\\s*\n")).map { it.trim() }.filter { it.isNotEmpty() }
-        val chunks = ArrayList<String>()
-        val current = StringBuilder()
-        fun flush() {
-            if (current.isNotBlank()) chunks += current.toString().trim()
-            current.clear()
-        }
-        for (paragraph in paragraphs) {
-            for (piece in oversizeSplit(paragraph, maxChars)) {
-                if (current.isNotEmpty() && current.length + piece.length + 2 > maxChars) flush()
-                if (current.isNotEmpty()) current.append("\n\n")
-                current.append(piece)
-            }
-        }
-        flush()
-        return chunks
-    }
-
-    private fun oversizeSplit(paragraph: String, maxChars: Int): List<String> {
-        if (paragraph.length <= maxChars) return listOf(paragraph)
-        val out = ArrayList<String>()
-        val current = StringBuilder()
-        // Prefer line boundaries (keeps table rows together), then sentences, then words.
-        val units = paragraph.split('\n').flatMap { line ->
-            if (line.length <= maxChars) listOf(line) else SentenceSplitter.sentences(line).flatMap { SentenceSplitter.softWrap(it, maxChars) }
-        }
-        for (unit in units) {
-            if (current.isNotEmpty() && current.length + unit.length + 1 > maxChars) {
-                out += current.toString()
-                current.clear()
-            }
-            if (current.isNotEmpty()) current.append('\n')
-            current.append(unit)
-        }
-        if (current.isNotEmpty()) out += current.toString()
-        return out
-    }
-}
-
 /** Spells symbols and punctuation as words so every character can be typed from what is heard. */
 object SymbolSpeller {
     private val WORDS = mapOf(
@@ -214,13 +170,5 @@ object SymbolSpeller {
             }
         }
         return out.toString().replace(Regex("\\s+"), " ").trim()
-    }
-}
-
-/** AI-free phrasing: sentence splitting plus optional spoken symbols. */
-object LocalPhraser {
-    fun phrase(text: String, spellSymbols: Boolean): List<String> {
-        val sentences = SentenceSplitter.split(text)
-        return if (spellSymbols) sentences.map { SymbolSpeller.speak(it) }.filter { it.isNotEmpty() } else sentences
     }
 }

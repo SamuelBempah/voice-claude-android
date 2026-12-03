@@ -80,8 +80,8 @@ class TextProcessingTest {
 
     @Test
     fun localPhraserSpellsSymbolsOnlyWhenAsked() {
-        assertEquals(listOf("Hello, world."), LocalPhraser.phrase("Hello, world.", false))
-        assertEquals(listOf("Hello comma world period"), LocalPhraser.phrase("Hello, world.", true))
+        assertEquals(listOf("Hello, world."), LocalPhraser.phrase("Hello, world.", false).map { it.text })
+        assertEquals(listOf("Hello comma world period"), LocalPhraser.phrase("Hello, world.", true).map { it.text })
     }
 
     @Test
@@ -106,18 +106,65 @@ class TextProcessingTest {
     fun phrasingReplyIsSplitOnTheDelimiter() {
         assertEquals(
             listOf("One.", "Two.", "Three."),
-            PhrasingClient.parse(" One. ||| Two.\n|||\n```\n|||Three. ||| "),
+            PhrasingClient.parse(" One. ||| Two.\n|||\n```\n|||Three. ||| ").map { it.text },
         )
     }
 
     @Test
+    fun replyTagsSelectTheSentenceKind() {
+        val out = PhrasingClient.parse("[note]Code snippet in Python.|||[code]def camel case foo open parenthesis close parenthesis colon|||[note]Explanation: it does a thing.|||Plain.")
+        assertEquals(listOf(SentenceKind.NOTE, SentenceKind.CODE, SentenceKind.NOTE, SentenceKind.TEXT), out.map { it.kind })
+        assertEquals("Code snippet in Python.", out[0].text)
+    }
+
+    @Test
+    fun codeSpellerNamesIndentationSymbolsAndCasing() {
+        val lines = CodeSpeller.speak("def get_user(userId):\n    return userId\n\nMAX_TRIES = 3")
+        assertEquals(4, lines.size)
+        assertTrue(lines[0].contains("snake case get user"))
+        assertTrue(lines[0].contains("camel case user id"))
+        assertTrue(lines[1].startsWith("indent 1, "))
+        assertEquals("blank line", lines[2])
+        assertTrue(lines[3].startsWith("all caps max tries"))
+    }
+
+    @Test
+    fun localPhraserReadsFencedCodeLineByLine() {
+        val out = LocalPhraser.phrase("Intro text.\n```kotlin\nval x = 1\n```\nAfter.", false)
+        assertEquals(
+            listOf(SentenceKind.TEXT, SentenceKind.NOTE, SentenceKind.CODE, SentenceKind.NOTE, SentenceKind.TEXT),
+            out.map { it.kind },
+        )
+        assertEquals("Code snippet in kotlin.", out[1].text)
+        assertEquals("End of snippet.", out[3].text)
+    }
+
+    @Test
+    fun chunkerNeverSplitsACodeBlockThatFits() {
+        val code = CodeFences.fenced("py", (1..20).joinToString("\n") { "x$it = $it" })
+        val text = "word ".repeat(60).trim() + "\n\n" + code
+        val chunks = TextChunker.chunk(text, maxChars = code.length + 20)
+        assertTrue(chunks.any { it == code || it.endsWith(code) })
+    }
+
+    @Test
+    fun oversizeCodeIsSplitAndRefenced() {
+        val code = (1..200).joinToString("\n") { "x$it = $it" }
+        val chunks = TextChunker.chunk(CodeFences.fenced("py", code), maxChars = 400)
+        assertTrue(chunks.size > 1)
+        assertTrue(chunks.all { it.length <= 400 && it.startsWith("```py") && it.endsWith("```") })
+    }
+
+    @Test
     fun promptCoversTablesAndSymbolsMode() {
-        val on = PhrasingClient.systemPrompt(true)
-        val off = PhrasingClient.systemPrompt(false)
+        val on = PhrasingClient.systemPrompt(PhraseOptions(spellSymbols = true))
+        val off = PhrasingClient.systemPrompt(PhraseOptions(spellSymbols = false, explainCode = false))
         assertTrue(on.contains("Table with N columns"))
-        assertTrue(on.contains("Read punctuation and symbols aloud"))
-        assertTrue(off.contains("Do not read ordinary punctuation aloud"))
+        assertTrue(on.contains("Read ordinary punctuation and symbols"))
+        assertTrue(off.contains("Do not read ordinary punctuation"))
         assertTrue(on.contains("|||"))
+        assertTrue(on.contains("Explanation:"))
+        assertTrue(off.contains("Do not explain the code"))
     }
 
     @Test
@@ -127,8 +174,8 @@ class TextProcessingTest {
             server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"Table with 2 columns: A, B.|||Row 1: A is 1, B is 2."}}]}"""))
             val client = PhrasingClient(endpoint = server.url("/chat").toString())
             val settings = AssistantSettings("sk-or-test", DEFAULT_TRIGGER, DEFAULT_MODEL, 1f, false)
-            val out = client.phrase("| A | B |\n|---|---|\n| 1 | 2 |", settings)
-            assertEquals(listOf("Table with 2 columns: A, B.", "Row 1: A is 1, B is 2."), out)
+            val out = client.phrase("| A | B |\n|---|---|\n| 1 | 2 |", settings, PhraseOptions())
+            assertEquals(listOf("Table with 2 columns: A, B.", "Row 1: A is 1, B is 2."), out.map { it.text })
             val body = JSONObject(server.takeRequest().body.readUtf8())
             assertEquals(DEFAULT_MODEL, body.getString("model"))
             assertEquals("| A | B |\n|---|---|\n| 1 | 2 |", body.getJSONArray("messages").getJSONObject(1).getString("content"))

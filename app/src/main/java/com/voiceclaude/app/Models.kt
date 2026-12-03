@@ -73,9 +73,31 @@ interface Speaker {
     fun prefetch(text: String) = Unit
 }
 
+/** What a sentence is for, which decides how it is read. */
+enum class SentenceKind {
+    /** Ordinary text: repeated, then a typing pause. */
+    TEXT,
+
+    /** One line of code to type along with: repeated, then a typing pause. */
+    CODE,
+
+    /** Narration such as an announcement or an explanation: read once, no typing pause. */
+    NOTE,
+}
+
+data class Sentence(val text: String, val kind: SentenceKind = SentenceKind.TEXT)
+
+/** How text should be phrased for listening. */
+data class PhraseOptions(
+    /** Read ordinary punctuation and symbols aloud (code is always read symbol by symbol). */
+    val spellSymbols: Boolean = false,
+    /** Follow each code snippet with a plain-English explanation. */
+    val explainCode: Boolean = true,
+)
+
 /** Rewrites text into short sentences that sound right when read aloud. */
 interface Phraser {
-    suspend fun phrase(text: String, settings: AssistantSettings): List<String>
+    suspend fun phrase(text: String, settings: AssistantSettings, options: PhraseOptions): List<Sentence>
 }
 
 const val DEFAULT_VOICE_MODEL = "hexgrad/kokoro-82m"
@@ -119,6 +141,7 @@ data class ReaderSettings(
     val rate: Float = 0.75f,
     val pauseSeconds: Int = 2,
     val aiPhrasing: Boolean = true,
+    val explainCode: Boolean = true,
     val voiceEngine: VoiceEngine = VoiceEngine.CLOUD,
     val voiceModel: String = DEFAULT_VOICE_MODEL,
     val voice: String = DEFAULT_VOICE,
