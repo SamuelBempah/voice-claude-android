@@ -1,0 +1,67 @@
+package com.voiceclaude.app
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+
+/** Settings persisted in [EncryptedSharedPreferences] (the API key never touches disk in clear text). */
+class SettingsStore private constructor(context: Context) {
+    private val prefs: SharedPreferences = open(context)
+
+    fun load(): AssistantSettings = AssistantSettings(
+        apiKey = prefs.getString(KEY_API, "").orEmpty(),
+        trigger = prefs.getString(KEY_TRIGGER, DEFAULT_TRIGGER).orEmpty(),
+        model = ClaudeModel.fromName(prefs.getString(KEY_MODEL, null)),
+        speechRate = prefs.getFloat(KEY_RATE, 1.0f).coerceIn(MIN_RATE, MAX_RATE),
+        codingMode = prefs.getBoolean(KEY_CODING, false),
+    )
+
+    fun saveApiKey(value: String) = prefs.edit().putString(KEY_API, value.trim()).apply()
+    fun saveTrigger(value: String) = prefs.edit().putString(KEY_TRIGGER, value).apply()
+    fun saveModel(value: ClaudeModel) = prefs.edit().putString(KEY_MODEL, value.name).apply()
+    fun saveSpeechRate(value: Float) = prefs.edit().putFloat(KEY_RATE, value.coerceIn(MIN_RATE, MAX_RATE)).apply()
+    fun saveCodingMode(value: Boolean) = prefs.edit().putBoolean(KEY_CODING, value).apply()
+
+    companion object {
+        const val MIN_RATE = 0.7f
+        const val MAX_RATE = 1.5f
+
+        private const val FILE = "voice_claude_secure_settings"
+        private const val KEY_API = "api_key"
+        private const val KEY_TRIGGER = "trigger"
+        private const val KEY_MODEL = "model"
+        private const val KEY_RATE = "speech_rate"
+        private const val KEY_CODING = "coding_mode"
+
+        @Volatile
+        private var instance: SettingsStore? = null
+
+        fun get(context: Context): SettingsStore =
+            instance ?: synchronized(this) {
+                instance ?: SettingsStore(context.applicationContext).also { instance = it }
+            }
+
+        private fun open(context: Context): SharedPreferences = try {
+            create(context)
+        } catch (e: Exception) {
+            // The Keystore key or the file is unreadable (e.g. restored from a device transfer).
+            // Start fresh rather than crash; the user just re-enters the API key.
+            context.deleteSharedPreferences(FILE)
+            create(context)
+        }
+
+        private fun create(context: Context): SharedPreferences {
+            val masterKey = MasterKey.Builder(context)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            return EncryptedSharedPreferences.create(
+                context,
+                FILE,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+            )
+        }
+    }
+}
