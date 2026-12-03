@@ -190,6 +190,7 @@ class ReaderEngine(
     private fun speakCurrent() {
         speaking = true
         speaker.speak(sentences[index])
+        sentences.getOrNull(index + 1)?.let { speaker.prefetch(it) }
     }
 
     private fun halt() {

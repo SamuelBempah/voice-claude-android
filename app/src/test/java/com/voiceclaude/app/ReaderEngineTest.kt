@@ -36,7 +36,12 @@ class FakeScheduler : Scheduler {
 class ReaderEngineTest {
     private class FakeSpeaker : Speaker {
         val spoken = mutableListOf<String>()
+        val prefetched = mutableListOf<String>()
         var stops = 0
+        override fun prefetch(text: String) {
+            prefetched += text
+        }
+
         override fun speak(text: String) {
             spoken += text
         }
@@ -81,6 +86,16 @@ class ReaderEngineTest {
         assertEquals("Two.", speaker.spoken.last())
         assertEquals(1, board.state.value.index)
         assertEquals(1, board.state.value.repeat)
+    }
+
+    @Test
+    fun nextSentenceIsPrefetchedWhileTheCurrentOneIsSpoken() {
+        engine.start(listOf("One.", "Two.", "Three."), moreComing = false)
+        assertEquals(listOf("Two."), speaker.prefetched)
+        engine.next()
+        assertEquals("Three.", speaker.prefetched.last())
+        engine.next()
+        assertEquals(2, speaker.prefetched.size) // nothing after the last sentence
     }
 
     @Test

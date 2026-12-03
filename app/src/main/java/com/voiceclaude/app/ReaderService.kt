@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import java.io.File
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
@@ -37,6 +38,7 @@ class ReaderService : Service() {
     private var scope: CoroutineScope? = null
     private var engine: ReaderEngine? = null
     private var tts: TtsSpeaker? = null
+    private var cloud: CloudSpeaker? = null
     private var media: MediaButtonController? = null
     private var clicks: ClickCounter? = null
     private var prepareJob: Job? = null
@@ -71,6 +73,7 @@ class ReaderService : Service() {
             prepareJob?.cancel()
             engine?.release()
             media?.stop()
+            cloud?.shutdown()
             tts?.shutdown()
             scope?.cancel()
             wakeLock?.takeIf { it.isHeld }?.release()
@@ -102,7 +105,9 @@ class ReaderService : Service() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "VoiceClaude:reading")
             .apply { acquire() }
 
-        val replaying = board.replay && board.state.value.sentences.isNotEmpty()
+        val preview = board.preview
+        board.preview = false
+        val replaying = !preview && board.replay && board.state.value.sentences.isNotEmpty()
         val saved = if (replaying) board.state.value.sentences else emptyList()
         board.replay = false
         board.update {
@@ -116,20 +121,44 @@ class ReaderService : Service() {
 
         val scheduler = HandlerScheduler(handler)
         lateinit var reader: ReaderEngine
-        val speaker = TtsSpeaker(
+        val log: (String) -> Unit = { message -> board.update { it.copy(status = message) } }
+        val phoneVoice = TtsSpeaker(
             context = this,
             handler = handler,
-            log = { message -> board.update { it.copy(status = message) } },
+            log = log,
             rate = { store.loadReader().rate },
             useCommunicationRoute = { false },
             onSpeakingChanged = { speaking -> if (!speaking) reader.onSpeechDone() },
         )
-        tts = speaker
+        tts = phoneVoice
+        val readerSettings = store.loadReader()
+        val speaker: Speaker = when {
+            readerSettings.voiceEngine == VoiceEngine.PHONE -> phoneVoice
+            store.load().apiKey.isBlank() -> {
+                log("No API key, so the phone voice is used.")
+                phoneVoice
+            }
+            else -> CloudSpeaker(
+                handler = handler,
+                scope = serviceScope,
+                synthesizer = OpenRouterSpeechClient(),
+                cache = SpeechCache(File(cacheDir, "speech")),
+                config = { store.loadReader().voiceConfig },
+                apiKey = { store.load().apiKey },
+                rate = { store.loadReader().rate },
+                log = log,
+                fallback = phoneVoice,
+                onDone = { reader.onSpeechDone() },
+            ).also { cloud = it }
+        }
         reader = ReaderEngine(
             speaker = speaker,
             scheduler = scheduler,
             board = board,
-            settings = { store.loadReader() },
+            settings = {
+                val current = store.loadReader()
+                if (preview) current.copy(repeats = 1, pauseSeconds = 0) else current
+            },
             onFinished = { handler.postDelayed({ stopSelf() }, FINISH_LINGER_MS) },
         )
         engine = reader
@@ -154,14 +183,14 @@ class ReaderService : Service() {
         if (replaying) {
             reader.start(saved, moreComing = false)
         } else {
-            prepareJob = serviceScope.launch { prepareAndRead(reader, board.pendingText, store) }
+            prepareJob = serviceScope.launch { prepareAndRead(reader, board.pendingText, store, preview) }
         }
     }
 
     /** Phrases the text part by part (so reading starts after the first part) and feeds the engine. */
-    private suspend fun prepareAndRead(reader: ReaderEngine, text: String, store: SettingsStore) {
+    private suspend fun prepareAndRead(reader: ReaderEngine, text: String, store: SettingsStore, preview: Boolean) {
         val chatSettings = store.load()
-        val config = store.loadReader()
+        val config = store.loadReader().let { if (preview) it.copy(aiPhrasing = false) else it }
         val parts = TextChunker.chunk(text)
         val phraser = PhrasingClient()
         var warned = false

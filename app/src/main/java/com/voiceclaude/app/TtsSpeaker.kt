@@ -50,8 +50,9 @@ class TtsSpeaker(
 
     override fun stop() {
         pendingText = null
+        handler.removeCallbacks(watchdog)
+        currentUtterance = null
         if (ready) tts.stop()
-        finishSpeaking()
     }
 
     fun shutdown() {

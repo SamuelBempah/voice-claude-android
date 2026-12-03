@@ -66,13 +66,51 @@ interface Transcriber {
 interface Speaker {
     fun speak(text: String)
 
-    /** Cuts off anything being spoken. */
+    /** Cuts off anything being spoken, silently (no completion callback). */
     fun stop() = Unit
+
+    /** Hints that [text] will be spoken soon so it can be prepared in advance. */
+    fun prefetch(text: String) = Unit
 }
 
 /** Rewrites text into short sentences that sound right when read aloud. */
 interface Phraser {
     suspend fun phrase(text: String, settings: AssistantSettings): List<String>
+}
+
+const val DEFAULT_VOICE_MODEL = "hexgrad/kokoro-82m"
+const val DEFAULT_VOICE = "af_heart"
+
+/** One-tap voice choices; any model and voice ID can be typed instead. */
+val VOICE_PRESETS: List<Pair<String, VoiceConfig>> = listOf(
+    "Heart (US woman)" to VoiceConfig("hexgrad/kokoro-82m", "af_heart"),
+    "Bella (US woman)" to VoiceConfig("hexgrad/kokoro-82m", "af_bella"),
+    "Michael (US man)" to VoiceConfig("hexgrad/kokoro-82m", "am_michael"),
+    "Emma (UK woman)" to VoiceConfig("hexgrad/kokoro-82m", "bf_emma"),
+)
+
+/** Which voice reads the text aloud. */
+enum class VoiceEngine {
+    /** A natural neural voice generated through OpenRouter. */
+    CLOUD,
+
+    /** Android's built-in text-to-speech: free and offline, but robotic. */
+    PHONE;
+
+    companion object {
+        fun fromName(name: String?): VoiceEngine = values().firstOrNull { it.name == name } ?: CLOUD
+    }
+}
+
+/** A text-to-speech model and one of its voices. */
+data class VoiceConfig(val model: String, val voice: String) {
+    val effectiveModel: String get() = model.trim().ifEmpty { DEFAULT_VOICE_MODEL }
+    val effectiveVoice: String get() = voice.trim().ifEmpty { DEFAULT_VOICE }
+}
+
+/** Turns text into spoken audio (MP3 bytes). */
+interface SpeechSynthesizer {
+    suspend fun synthesize(text: String, config: VoiceConfig, apiKey: String): ByteArray
 }
 
 /** Settings for the read-aloud feature. */
@@ -81,7 +119,12 @@ data class ReaderSettings(
     val rate: Float = 0.75f,
     val pauseSeconds: Int = 2,
     val aiPhrasing: Boolean = true,
+    val voiceEngine: VoiceEngine = VoiceEngine.CLOUD,
+    val voiceModel: String = DEFAULT_VOICE_MODEL,
+    val voice: String = DEFAULT_VOICE,
 ) {
+    val voiceConfig: VoiceConfig get() = VoiceConfig(voiceModel, voice)
+
     companion object {
         const val MAX_REPEATS = 3
         const val MIN_RATE = 0.5f

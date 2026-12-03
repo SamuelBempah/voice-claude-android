@@ -23,7 +23,20 @@ class OpenRouterTransport(
         .writeTimeout(30, TimeUnit.SECONDS)
         .build(),
 ) {
+    /** A successful response body together with its Content-Type header. */
+    class RawResponse(val bytes: ByteArray, val contentType: String?)
+
     suspend fun postJson(url: String, apiKey: String, payload: JSONObject): JSONObject {
+        val raw = postForBody(url, apiKey, payload)
+        return try {
+            JSONObject(String(raw.bytes, Charsets.UTF_8))
+        } catch (e: JSONException) {
+            throw AssistantException("OpenRouter sent a reply I could not read.")
+        }
+    }
+
+    /** Posts [payload] as JSON and returns the raw body of a 2xx response; other statuses throw. */
+    suspend fun postForBody(url: String, apiKey: String, payload: JSONObject): RawResponse {
         if (apiKey.isBlank()) {
             throw AssistantException("No API key is set. Open the app and enter your OpenRouter key.")
         }
@@ -46,7 +59,7 @@ class OpenRouterTransport(
                 }
 
                 override fun onResponse(call: Call, response: Response) {
-                    val outcome = response.use { parse(it) }
+                    val outcome = response.use { read(it) }
                     if (!cont.isActive) return
                     outcome.fold(
                         onSuccess = { cont.resume(it) },
@@ -57,20 +70,16 @@ class OpenRouterTransport(
         }
     }
 
-    private fun parse(response: Response): Result<JSONObject> {
-        val raw = try {
-            response.body?.string().orEmpty()
+    private fun read(response: Response): Result<RawResponse> {
+        val bytes = try {
+            response.body?.bytes() ?: ByteArray(0)
         } catch (e: IOException) {
             return Result.failure(AssistantException("Connection to OpenRouter was interrupted."))
         }
         if (!response.isSuccessful) {
-            return Result.failure(AssistantException(describeHttpError(response.code, raw)))
+            return Result.failure(AssistantException(describeHttpError(response.code, String(bytes, Charsets.UTF_8))))
         }
-        return try {
-            Result.success(JSONObject(raw))
-        } catch (e: JSONException) {
-            Result.failure(AssistantException("OpenRouter sent a reply I could not read."))
-        }
+        return Result.success(RawResponse(bytes, response.header("Content-Type")))
     }
 
     private fun describeHttpError(code: Int, body: String): String {

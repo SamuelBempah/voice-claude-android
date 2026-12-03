@@ -32,7 +32,8 @@ and lets you advance by voice or with a silent earbud tap.
 3. **AI phrasing** rewrites the text into short sentences without changing ordinary wording. Tables become "Table with 3 columns: Name, Age, City." then "Row 1: Name is Alice, Age is 30, ...". Lists become "Item 1: ...", headings "Heading: ...", and numbers, dates, URLs and code are made speakable. Turn on **Read punctuation and symbols aloud** to hear commas, brackets and underscores spelled out so you can type exactly what you hear.
 4. Long texts are prepared part by part, so reading starts after the first part. If the AI request fails, reading continues with a built-in splitter that also handles tables and bullet lists.
 5. Reading runs as a foreground service, so it continues with the screen off. **Earbuds:** one tap = pause or resume, two taps = next sentence, three taps = previous sentence. The notification and the app also have Pause, Next, Again, Prev and Stop buttons.
-6. **Read the last text again** replays the prepared sentences without calling the AI.
+6. **Voice.** The default is a *natural voice* generated through OpenRouter's text-to-speech endpoint (`/audio/speech`) with `hexgrad/kokoro-82m`, one of the cheapest neural voices listed (well under a dollar per million characters, so a few cents per hour of text). Pick a voice preset or type any model and voice name; **Test voice** plays a short sample. Each sentence is synthesised once and cached on the phone, so the repeats and "Read again" cost nothing, and the next sentence is fetched while the current one plays. If the voice service fails (no credit, no connection, unknown voice), the phone's own voice takes over so reading never stops. Choose **Phone voice** for a free, offline, robotic voice.
+7. **Read the last text again** replays the prepared sentences without calling the AI.
 
 ## Speech recognition for the Assistant (hears whispers)
 

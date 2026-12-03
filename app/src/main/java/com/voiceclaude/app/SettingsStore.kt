@@ -30,12 +30,18 @@ class SettingsStore private constructor(context: Context) {
         rate = prefs.getFloat(KEY_READER_RATE, 0.75f).coerceIn(ReaderSettings.MIN_RATE, ReaderSettings.MAX_RATE),
         pauseSeconds = prefs.getInt(KEY_READER_PAUSE, 2).coerceIn(0, ReaderSettings.MAX_PAUSE_SECONDS),
         aiPhrasing = prefs.getBoolean(KEY_READER_AI, true),
+        voiceEngine = VoiceEngine.fromName(prefs.getString(KEY_VOICE_ENGINE, null)),
+        voiceModel = prefs.getString(KEY_VOICE_MODEL, DEFAULT_VOICE_MODEL).orEmpty(),
+        voice = prefs.getString(KEY_VOICE, DEFAULT_VOICE).orEmpty(),
     )
 
     fun saveReaderRepeats(value: Int) = prefs.edit().putInt(KEY_READER_REPEATS, value).apply()
     fun saveReaderRate(value: Float) = prefs.edit().putFloat(KEY_READER_RATE, value).apply()
     fun saveReaderPause(value: Int) = prefs.edit().putInt(KEY_READER_PAUSE, value).apply()
     fun saveReaderAi(value: Boolean) = prefs.edit().putBoolean(KEY_READER_AI, value).apply()
+    fun saveVoiceEngine(value: VoiceEngine) = prefs.edit().putString(KEY_VOICE_ENGINE, value.name).apply()
+    fun saveVoiceModel(value: String) = prefs.edit().putString(KEY_VOICE_MODEL, value).apply()
+    fun saveVoice(value: String) = prefs.edit().putString(KEY_VOICE, value).apply()
 
     fun saveSpeechEngine(value: SpeechEngine) = prefs.edit().putString(KEY_ENGINE, value.name).apply()
     fun saveTranscriptionModel(value: String) = prefs.edit().putString(KEY_STT_MODEL, value).apply()
@@ -58,6 +64,9 @@ class SettingsStore private constructor(context: Context) {
         private const val KEY_READER_RATE = "reader_rate"
         private const val KEY_READER_PAUSE = "reader_pause_seconds"
         private const val KEY_READER_AI = "reader_ai_phrasing"
+        private const val KEY_VOICE_ENGINE = "reader_voice_engine"
+        private const val KEY_VOICE_MODEL = "reader_voice_model"
+        private const val KEY_VOICE = "reader_voice"
 
         @Volatile
         private var instance: SettingsStore? = null

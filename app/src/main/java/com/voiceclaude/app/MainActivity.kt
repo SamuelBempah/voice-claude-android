@@ -200,6 +200,9 @@ private fun ReaderTab(
     var repeats by remember { mutableIntStateOf(initial.repeats) }
     var rate by remember { mutableFloatStateOf(initial.rate) }
     var pause by remember { mutableFloatStateOf(initial.pauseSeconds.toFloat()) }
+    var voiceEngine by remember { mutableStateOf(initial.voiceEngine) }
+    var voiceModel by remember { mutableStateOf(initial.voiceModel) }
+    var voice by remember { mutableStateOf(initial.voice) }
     var message by remember { mutableStateOf<String?>(null) }
 
     val state by ReaderBoard.shared.state.collectAsStateWithLifecycle()
@@ -260,6 +263,85 @@ private fun ReaderTab(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Switch(checked = coding, onCheckedChange = onCodingChange)
             Text("Read punctuation and symbols aloud")
+        }
+
+        Text("Voice", style = MaterialTheme.typography.titleSmall)
+        EngineOption(
+            selected = voiceEngine == VoiceEngine.CLOUD,
+            title = "Natural voice (recommended)",
+            detail = "Human-sounding, through OpenRouter. Costs a few cents per hour of text; each sentence is paid for once, however many times it repeats.",
+        ) {
+            voiceEngine = VoiceEngine.CLOUD
+            store.saveVoiceEngine(VoiceEngine.CLOUD)
+        }
+        EngineOption(
+            selected = voiceEngine == VoiceEngine.PHONE,
+            title = "Phone voice",
+            detail = "Free and works offline, but sounds robotic.",
+        ) {
+            voiceEngine = VoiceEngine.PHONE
+            store.saveVoiceEngine(VoiceEngine.PHONE)
+        }
+        if (voiceEngine == VoiceEngine.CLOUD) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                VOICE_PRESETS.forEach { (label, preset) ->
+                    FilterChip(
+                        selected = voiceModel.trim() == preset.model && voice.trim() == preset.voice,
+                        onClick = {
+                            voiceModel = preset.model
+                            voice = preset.voice
+                            store.saveVoiceModel(preset.model)
+                            store.saveVoice(preset.voice)
+                        },
+                        label = { Text(label) },
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = voiceModel,
+                onValueChange = {
+                    voiceModel = it
+                    store.saveVoiceModel(it.trim())
+                },
+                label = { Text("Voice model ID") },
+                supportingText = { Text("Blank uses $DEFAULT_VOICE_MODEL (Kokoro, the cheapest). Browse openrouter.ai/models for text-to-speech models.") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = voice,
+                onValueChange = {
+                    voice = it
+                    store.saveVoice(it.trim())
+                },
+                label = { Text("Voice name") },
+                supportingText = { Text("Blank uses $DEFAULT_VOICE. Voice names depend on the model.") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (!state.running) {
+            OutlinedButton(
+                onClick = {
+                    when {
+                        assistant.running -> message = "Stop the background assistant first (Assistant tab)."
+                        voiceEngine == VoiceEngine.CLOUD && apiKey.isBlank() -> message = "Enter your OpenRouter key above to hear the natural voice."
+                        else -> {
+                            message = null
+                            ReaderBoard.shared.pendingText = "This is how I will sound when I read your text. Tables, lists and numbers will be read out clearly."
+                            ReaderBoard.shared.preview = true
+                            ReaderBoard.shared.replay = false
+                            startService()
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Test voice")
+            }
         }
 
         Text("Repeat each sentence", style = MaterialTheme.typography.titleSmall)

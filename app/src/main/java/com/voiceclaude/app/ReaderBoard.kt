@@ -30,6 +30,10 @@ class ReaderBoard {
     @Volatile
     var replay: Boolean = false
 
+    /** True for a short voice sample: no AI phrasing, no repeats, no typing pause. */
+    @Volatile
+    var preview: Boolean = false
+
     fun update(block: (ReaderState) -> ReaderState) {
         _state.update(block)
     }
